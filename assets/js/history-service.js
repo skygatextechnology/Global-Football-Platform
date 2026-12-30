@@ -1,6 +1,49 @@
 import { APP_CONFIG } from "./config.js";
 import { getSupabaseClient } from "./supabase-client.js";
 
+async function fetchOpenLigaHistory({ decade, year }) {
+  const [startStr, endStr] = String(decade || "").split("–");
+  const startYear = year ? Number(year) : Number(startStr);
+  const endYear = year ? Number(year) : Number(endStr);
+  if (!Number.isFinite(startYear) || !Number.isFinite(endYear)) return [];
+
+  const currentYear = new Date().getUTCFullYear();
+  const firstSeason = Math.max(2007, startYear);
+  const lastSeason = Math.min(currentYear, endYear);
+  const seasons = [];
+  for (let season = firstSeason; season <= lastSeason; season += 1) seasons.push(season);
+
+  const responses = await Promise.all(
+    seasons.map(async (season) => {
+      const response = await fetch(`https://api.openligadb.de/getmatchdata/bl1/${season}`);
+      if (!response.ok) return [];
+      const rows = await response.json();
+      return Array.isArray(rows) ? rows : [];
+    })
+  );
+
+  return responses.flat().map((match) => {
+    const result = match.matchResults?.find((item) => item.resultName === "Endergebnis") ||
+      match.matchResults?.[0];
+    const kickoffAt = match.matchDateTimeUTC || match.matchDateTime || null;
+    return {
+      id: `openligadb-${match.matchID}`,
+      match_date: kickoffAt ? kickoffAt.slice(0, 10) : null,
+      status: match.matchIsFinished ? "finished" : "scheduled",
+      competitions: {
+        name_en: match.leagueName || "Bundesliga",
+        countries: { name_en: "Germany" }
+      },
+      home_team: { name_en: match.team1?.teamName || "TBD" },
+      away_team: { name_en: match.team2?.teamName || "TBD" },
+      match_scores: [{
+        home_fulltime: result?.pointsTeam1 ?? null,
+        away_fulltime: result?.pointsTeam2 ?? null
+      }]
+    };
+  });
+}
+
 export function buildDecades(startYear = APP_CONFIG.historyStartYear) {
   const currentYear = new Date().getFullYear();
   const list = [];
@@ -47,6 +90,14 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
 
   const { data, error } = await query;
   if (error || !data) {
+    const openLigaRecords = await fetchOpenLigaHistory({ decade, year });
+    if (openLigaRecords.length > 0) {
+      return {
+        records: openLigaRecords,
+        coverageNote: `OpenLigaDB: ${openLigaRecords.length} Bundesliga records shown.`,
+        source: "openligadb"
+      };
+    }
     return {
       records: [],
       coverageNote: `Data unavailable: ${error?.message || "the historical archive query failed"}.`,
@@ -66,6 +117,17 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
     }
     return true;
   });
+
+  if (filtered.length === 0) {
+    const openLigaRecords = await fetchOpenLigaHistory({ decade, year });
+    if (openLigaRecords.length > 0) {
+      return {
+        records: openLigaRecords,
+        coverageNote: `OpenLigaDB: ${openLigaRecords.length} Bundesliga records shown.`,
+        source: "openligadb"
+      };
+    }
+  }
 
   return {
     records: filtered,

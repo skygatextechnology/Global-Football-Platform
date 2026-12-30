@@ -7,6 +7,7 @@ function normalizeOpenLigaMatches(rows) {
     const result = match.matchResults?.find((item) => item.resultName === "Endergebnis") ||
       match.matchResults?.[0];
     const kickoffAt = match.matchDateTimeUTC || match.matchDateTime || null;
+    const kickoff = kickoffAt ? Date.parse(kickoffAt) : Number.NaN;
     const status = match.matchIsFinished ? "finished" : "scheduled";
 
     return {
