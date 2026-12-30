@@ -1,5 +1,42 @@
 import { getSupabaseClient } from "./supabase-client.js";
 
+const OPEN_LIGA_DB_URL = "https://api.openligadb.de";
+
+function normalizeOpenLigaMatches(rows) {
+  return rows.map((match) => {
+    const result = match.matchResults?.find((item) => item.resultName === "Endergebnis") ||
+      match.matchResults?.[0];
+    const kickoffAt = match.matchDateTimeUTC || match.matchDateTime || null;
+    const status = match.matchIsFinished ? "finished" : "scheduled";
+
+    return {
+      id: `openligadb-${match.matchID}`,
+      country: "Germany",
+      competition: match.leagueName || "Bundesliga",
+      home: match.team1?.teamName || "TBD",
+      away: match.team2?.teamName || "TBD",
+      homeCode: (match.team1?.teamName || "HOM").slice(0, 3).toUpperCase(),
+      awayCode: (match.team2?.teamName || "AWY").slice(0, 3).toUpperCase(),
+      homeScore: result?.pointsTeam1 ?? null,
+      awayScore: result?.pointsTeam2 ?? null,
+      status,
+      minute: "",
+      kickoffAt,
+      time: "",
+      isDemo: false,
+      source: "openligadb"
+    };
+  });
+}
+
+async function fetchOpenLigaMatches() {
+  const season = new Date().getUTCFullYear();
+  const response = await fetch(`${OPEN_LIGA_DB_URL}/getmatchdata/bl1/${season}`);
+  if (!response.ok) throw new Error(`OpenLigaDB HTTP ${response.status}`);
+  const rows = await response.json();
+  return normalizeOpenLigaMatches(Array.isArray(rows) ? rows : []);
+}
+
 export const DEMO_MATCHES = [
   {
     id: "demo-1",
@@ -68,6 +105,21 @@ export const DEMO_MATCHES = [
 ];
 
 export async function fetchMatches({ date } = {}) {
+  try {
+    const openLigaMatches = await fetchOpenLigaMatches();
+    if (openLigaMatches.length > 0) {
+      return {
+        matches: date
+          ? openLigaMatches.filter((match) => match.kickoffAt?.slice(0, 10) === date)
+          : openLigaMatches,
+        source: "openligadb",
+        lastUpdated: new Date().toISOString()
+      };
+    }
+  } catch (error) {
+    console.warn("OpenLigaDB unavailable:", error.message);
+  }
+
   const client = await getSupabaseClient();
   if (!client) {
     return { matches: DEMO_MATCHES, source: "demo", lastUpdated: new Date().toISOString() };

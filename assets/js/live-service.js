@@ -3,6 +3,43 @@ import { getSupabaseClient } from "./supabase-client.js";
 import { dedupedFetch } from "./cache-service.js";
 import { DEMO_MATCHES } from "./match-service.js";
 
+async function fetchOpenLigaLiveMatches() {
+  const season = new Date().getUTCFullYear();
+  const response = await fetch(`https://api.openligadb.de/getmatchdata/bl1/${season}`);
+  if (!response.ok) throw new Error(`OpenLigaDB HTTP ${response.status}`);
+  const rows = await response.json();
+  const now = Date.now();
+
+  return rows
+    .filter((match) => {
+      if (match.matchIsFinished) return false;
+      const kickoff = Date.parse(match.matchDateTimeUTC || match.matchDateTime);
+      return Number.isFinite(kickoff) && kickoff <= now && now - kickoff < 3 * 60 * 60 * 1000;
+    })
+    .map((match) => {
+      const result = match.matchResults?.find((item) => item.resultName === "Endergebnis") ||
+        match.matchResults?.[0];
+      return {
+        id: `openligadb-${match.matchID}`,
+        country: "Germany",
+        competition: match.leagueName || "Bundesliga",
+        category: "domestic_league",
+        home: match.team1?.teamName || "TBD",
+        away: match.team2?.teamName || "TBD",
+        homeCode: (match.team1?.teamName || "HOM").slice(0, 3).toUpperCase(),
+        awayCode: (match.team2?.teamName || "AWY").slice(0, 3).toUpperCase(),
+        homeScore: result?.pointsTeam1 ?? null,
+        awayScore: result?.pointsTeam2 ?? null,
+        status: "first_half",
+        minute: "",
+        kickoffAt: match.matchDateTimeUTC || match.matchDateTime || null,
+        time: "",
+        isDemo: false,
+        source: "openligadb"
+      };
+    });
+}
+
 export const MATCH_STATUSES = [
   "scheduled",
   "not_started",
@@ -62,6 +99,13 @@ export async function fetchLiveMatches({ ttlMs = APP_CONFIG.liveRefreshIntervalM
   return dedupedFetch(
     "live_matches_feed",
     async () => {
+      try {
+        const openLigaMatches = await fetchOpenLigaLiveMatches();
+        if (openLigaMatches.length > 0) return openLigaMatches;
+      } catch (error) {
+        console.warn("OpenLigaDB live feed unavailable:", error.message);
+      }
+
       const client = await getSupabaseClient();
       if (!client) {
         return DEMO_MATCHES.map((m) => ({
