@@ -1,13 +1,22 @@
 // Supabase Edge Function scaffold for daily fixture synchronization
-Deno.serve(async (req) => {
+type DenoRuntime = {
+  serve(handler: (request: Request) => Response | Promise<Response>): void;
+  env: {
+    get(name: string): string | undefined;
+  };
+};
+
+const deno = (globalThis as typeof globalThis & { Deno: DenoRuntime }).Deno;
+
+deno.serve(async (req) => {
   if (req.method !== "POST" && req.method !== "GET") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
   }
 
   const hasProviderKey = Boolean(
-    Deno.env.get("FOOTBALL_DATA_API_KEY") ||
-    Deno.env.get("API_FOOTBALL_KEY") ||
-    Deno.env.get("SPORTMONKS_API_KEY")
+    deno.env.get("FOOTBALL_DATA_API_KEY") ||
+    deno.env.get("API_FOOTBALL_KEY") ||
+    deno.env.get("SPORTMONKS_API_KEY")
   );
 
   return new Response(
