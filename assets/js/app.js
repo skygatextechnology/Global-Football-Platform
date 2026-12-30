@@ -117,7 +117,11 @@ async function refreshMatches() {
 
   const banner = document.getElementById("demoBanner");
   if (banner) {
-    banner.style.display = result.source === "supabase" ? "none" : "block";
+    const isRealSource = ["supabase", "openligadb"].includes(result.source);
+    banner.style.display = isRealSource ? "none" : "block";
+    if (!isRealSource) {
+      banner.textContent = "No verified live-source data is currently available.";
+    }
   }
 
   renderSyncStatus();
