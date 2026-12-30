@@ -15,7 +15,7 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
   if (!client) {
     return {
       records: [],
-      coverageNote: "Data unavailable — Connect Supabase & import verified historical seasons (1960–present).",
+      coverageNote: "Data unavailable - connect Supabase and import verified historical seasons (1960-present).",
       source: "unconfigured"
     };
   }
@@ -47,7 +47,11 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
 
   const { data, error } = await query;
   if (error || !data) {
-    return { records: [], coverageNote: "Data unavailable", source: "error" };
+    return {
+      records: [],
+      coverageNote: `Data unavailable: ${error?.message || "the historical archive query failed"}.`,
+      source: "error"
+    };
   }
 
   const filtered = data.filter((row) => {
