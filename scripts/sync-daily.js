@@ -1,14 +1,14 @@
 import { ProviderManager } from "../providers/provider-manager.js";
-import { FootballDataOrgAdapter } from "../providers/adapters/football-data-adapter.js";
-import { ApiFootballAdapter } from "../providers/adapters/api-football-adapter.js";
+import { OpenLigaDbAdapter } from "../providers/adapters/openligadb-adapter.js";
+import { FootballDataCsvAdapter } from "../providers/adapters/football-data-csv-adapter.js";
 import { OpenDataAdapter } from "../providers/adapters/open-data-adapter.js";
 import { validateMatchRecord } from "./validate-data.js";
 
 async function runDailySync() {
   const today = new Date().toISOString().slice(0, 10);
   const manager = new ProviderManager([
-    new FootballDataOrgAdapter({ apiKey: process.env.FOOTBALL_DATA_API_KEY, enabled: Boolean(process.env.FOOTBALL_DATA_API_KEY) }),
-    new ApiFootballAdapter({ apiKey: process.env.API_FOOTBALL_KEY, enabled: Boolean(process.env.API_FOOTBALL_KEY) }),
+    new OpenLigaDbAdapter(),
+    new FootballDataCsvAdapter(),
     new OpenDataAdapter({ records: [] })
   ]);
 
