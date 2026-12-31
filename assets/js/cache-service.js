@@ -1,5 +1,6 @@
 const memoryCache = new Map();
 const inFlightRequests = new Map();
+const retryAfter = new Map();
 
 export function getCached(key) {
   const entry = memoryCache.get(key);
@@ -24,6 +25,9 @@ export async function dedupedFetch(key, fetcher, ttlMs = 30000) {
   if (cached && !cached.stale) {
     return { data: cached.value, fromCache: true, stale: false, cachedAt: cached.cachedAt };
   }
+  if (cached && (retryAfter.get(key) || 0) > Date.now()) {
+    return { data: cached.value, fromCache: true, stale: true, cachedAt: cached.cachedAt };
+  }
 
   if (inFlightRequests.has(key)) {
     const data = await inFlightRequests.get(key);
@@ -44,8 +48,10 @@ export async function dedupedFetch(key, fetcher, ttlMs = 30000) {
 
   try {
     const data = await promise;
+    retryAfter.delete(key);
     return { data, fromCache: false, stale: false, cachedAt: Date.now() };
   } catch (err) {
+    retryAfter.set(key, Date.now() + Math.max(1000, ttlMs));
     if (cached) {
       return { data: cached.value, fromCache: true, stale: true, cachedAt: cached.cachedAt, error: err };
     }

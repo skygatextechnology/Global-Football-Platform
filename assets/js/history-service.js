@@ -156,6 +156,13 @@ async function loadGlobalHistoryYear(year) {
   return globalHistoryYearCache.get(year);
 }
 
+export async function fetchOpenFootballHistoryYear(year) {
+  if (!Number.isInteger(year) || year < GLOBAL_HISTORY_START || year > new Date().getUTCFullYear()) {
+    return [];
+  }
+  return loadGlobalHistoryYear(year);
+}
+
 export async function decodeGzipJson(response) {
   if (!response.ok) throw new Error(`Compressed archive request failed (${response.status}).`);
   if (typeof DecompressionStream !== "function" || !response.body) {

@@ -7,5 +7,8 @@ export const APP_CONFIG = {
   // Public values only — NEVER place secret provider keys here
   supabaseUrl: "https://nwxqwsoquzwybtkuyhjz.supabase.co",
   supabaseAnonKey: "sb_publishable_tManoAIDLFu3WhvgLVRuaw_-An0GZtr",
-  liveRefreshIntervalMs: 30000
+  matchRefreshIntervalMs: 10000,
+  liveRefreshIntervalMs: 10000,
+  providerRefreshIntervalMs: 60000,
+  apiFootballRefreshIntervalMs: 60 * 60 * 1000
 };

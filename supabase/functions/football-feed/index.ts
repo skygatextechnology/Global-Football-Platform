@@ -16,6 +16,8 @@ const corsHeaders = {
 const HISTORY_CACHE_TTL_MS = 60 * 60 * 1000;
 const HISTORY_CACHE_MAX_ENTRIES = 100;
 const historyCache = new Map<string, { expiresAt: number; payload: unknown }>();
+const FOOTBALL_DATA_CACHE_TTL_MS = 10 * 1000;
+const footballDataCache = new Map<string, { expiresAt: number; payload: unknown }>();
 const HISTORY_SYNC_DAILY_LIMIT = 24;
 const FINISHED_STATUSES = new Set(["FT", "AET", "PEN", "AWD", "WO"]);
 
@@ -346,17 +348,68 @@ async function processHistorySync(apiKey: string) {
 deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
 
+  const url = new URL(request.url);
+  const mode = url.searchParams.get("mode") || "date";
+  if (mode === "football-data") {
+    const footballDataKey = deno.env.get("FOOTBALL_DATA_API_KEY");
+    if (!footballDataKey) return json({ error: "FOOTBALL_DATA_API_KEY is not configured" }, 503);
+
+    const todayDate = new Date().toISOString().slice(0, 10);
+    const finishedFrom = new Date();
+    finishedFrom.setUTCDate(finishedFrom.getUTCDate() - 10);
+    const finishedFromDate = finishedFrom.toISOString().slice(0, 10);
+    const requestedDate = url.searchParams.get("date");
+    if (requestedDate && !/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
+      return json({ error: "date must use YYYY-MM-DD format" }, 400);
+    }
+    if (requestedDate && (requestedDate < finishedFromDate || requestedDate > todayDate)) {
+      return json({ error: `date must be between ${finishedFromDate} and ${todayDate}` }, 400);
+    }
+
+    const dateFrom = requestedDate || finishedFromDate;
+    const dateTo = requestedDate || todayDate;
+    const cacheKey = `${dateFrom}|${dateTo}`;
+    const cached = footballDataCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return json(cached.payload, 200, { "Cache-Control": "public, max-age=10" });
+    }
+    if (cached) footballDataCache.delete(cacheKey);
+
+    const params = new URLSearchParams({ dateFrom, dateTo });
+    try {
+      const response = await fetch(`https://api.football-data.org/v4/matches?${params}`, {
+        headers: { "X-Auth-Token": footballDataKey }
+      });
+      if (!response.ok) {
+        return json({ error: `football-data.org HTTP ${response.status}` }, 502);
+      }
+
+      const payload = await response.json();
+      if (!Array.isArray(payload.matches)) {
+        return json({ error: "football-data.org returned an invalid matches response" }, 502);
+      }
+
+      const result = { dateFrom, dateTo, matches: payload.matches };
+      footballDataCache.set(cacheKey, {
+        expiresAt: Date.now() + FOOTBALL_DATA_CACHE_TTL_MS,
+        payload: result
+      });
+      return json(result, 200, { "Cache-Control": "public, max-age=10" });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "unknown network error";
+      return json({ error: `football-data.org request failed: ${message}` }, 502);
+    }
+  }
+
   const apiKey = deno.env.get("API_FOOTBALL_KEY");
   if (!apiKey) return json({ error: "API_FOOTBALL_KEY is not configured" }, 503);
 
-  const url = new URL(request.url);
-  const mode = url.searchParams.get("mode") || "date";
   if (mode === "history-sync") return processHistorySync(apiKey);
 
   const date = url.searchParams.get("date") || new Date().toISOString().slice(0, 10);
   const today = new Date();
   const finishedFrom = new Date(today);
-  finishedFrom.setUTCDate(finishedFrom.getUTCDate() - 1);
+  finishedFrom.setUTCDate(finishedFrom.getUTCDate() - 10);
   const finishedFromDate = finishedFrom.toISOString().slice(0, 10);
   const todayDate = today.toISOString().slice(0, 10);
 
@@ -463,27 +516,36 @@ deno.serve(async (request) => {
   } else if (mode === "leagues") {
     endpoint = "https://v3.football.api-sports.io/leagues";
   } else if (mode === "finished") {
-    const responses = await Promise.all(
-      [finishedFromDate, todayDate].map(async (dateValue) => {
-        const dateResponse = await fetch(
-          `https://v3.football.api-sports.io/fixtures?date=${dateValue}`,
-          { headers: { "x-apisports-key": apiKey } }
-        );
-        if (!dateResponse.ok) return [];
-        const payload = await dateResponse.json();
-        return (payload.response || []).filter((item: any) =>
-          ["FT", "AET", "PEN", "AWD", "WO"].includes(item.fixture?.status?.short)
-        );
-      })
+    const finishedRangeParams = new URLSearchParams({
+      from: finishedFromDate,
+      to: todayDate,
+      status: "FT"
+    });
+    const finishedResponse = await fetch(
+      `https://v3.football.api-sports.io/fixtures?${finishedRangeParams.toString()}`,
+      { headers: { "x-apisports-key": apiKey } }
+    );
+    if (!finishedResponse.ok) {
+      return json({ error: `API-Football HTTP ${finishedResponse.status}` }, 502);
+    }
+    const finishedPayload = await finishedResponse.json();
+    if (hasProviderErrors(finishedPayload.errors)) {
+      return json({
+        error: "API-Football rejected the finished-fixtures request",
+        details: finishedPayload.errors
+      }, 502);
+    }
+    const finishedRows = (finishedPayload.response || []).filter((item: any) =>
+      ["FT", "AET", "PEN", "AWD", "WO"].includes(item.fixture?.status?.short)
     );
     return json({
       get: "fixtures",
       parameters: { dateFrom: finishedFromDate, dateTo: todayDate, status: "FT" },
       errors: [],
-      results: responses.flat().length,
-      paging: { current: 1, total: 1 },
-      response: responses.flat()
-    });
+      results: finishedRows.length,
+      paging: finishedPayload.paging || { current: 1, total: 1 },
+      response: finishedRows
+    }, 200, { "Cache-Control": "no-store" });
   } else if (mode === "upcoming") {
     endpoint = `https://v3.football.api-sports.io/fixtures?date=${date}`;
   } else {

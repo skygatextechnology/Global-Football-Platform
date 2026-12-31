@@ -1,8 +1,77 @@
 import { getSupabaseClient } from "./supabase-client.js";
+import { dedupedFetch } from "./cache-service.js";
+import { fetchOpenFootballHistoryYear } from "./history-service.js";
 
 const OPEN_LIGA_DB_URL = "https://api.openligadb.de";
 const SUPABASE_FUNCTIONS_URL = "https://nwxqwsoquzwybtkuyhjz.supabase.co/functions/v1/football-feed";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tManoAIDLFu3WhvgLVRuaw_-An0GZtr";
+const providerRetryAfter = new Map();
+
+async function fetchProviderWithCooldown(name, fetcher, cooldownMs) {
+  const retryAfter = providerRetryAfter.get(name) || 0;
+  if (retryAfter > Date.now()) return [];
+  try {
+    const matches = await fetcher();
+    providerRetryAfter.delete(name);
+    return matches;
+  } catch (error) {
+    providerRetryAfter.set(name, Date.now() + cooldownMs);
+    throw error;
+  }
+}
+
+export function normalizeFootballDataMatches(payload) {
+  const statusMap = {
+    FINISHED: "finished",
+    IN_PLAY: "live",
+    PAUSED: "halftime",
+    SCHEDULED: "scheduled",
+    TIMED: "timed",
+    POSTPONED: "postponed",
+    SUSPENDED: "suspended",
+    CANCELED: "cancelled",
+    AWARDED: "awarded"
+  };
+
+  return (payload.matches || []).map((item) => ({
+    id: `football-data-${item.id}`,
+    country: item.area?.name || "International",
+    competition: item.competition?.name || "Competition",
+    home: item.homeTeam?.name || "TBD",
+    away: item.awayTeam?.name || "TBD",
+    homeCode: item.homeTeam?.tla || (item.homeTeam?.name || "HOM").slice(0, 3).toUpperCase(),
+    awayCode: item.awayTeam?.tla || (item.awayTeam?.name || "AWY").slice(0, 3).toUpperCase(),
+    homeScore: item.score?.fullTime?.home ?? null,
+    awayScore: item.score?.fullTime?.away ?? null,
+    status: statusMap[item.status] || "scheduled",
+    minute: "",
+    kickoffAt: item.utcDate || null,
+    time: "",
+    isDemo: false,
+    source: "football-data.org"
+  }));
+}
+
+async function fetchFootballDataMatches(date) {
+  const query = new URLSearchParams({ mode: "football-data" });
+  if (date) query.set("date", date);
+  const { data } = await dedupedFetch(
+    `football_data_matches_${date || "recent"}`,
+    async () => {
+      const response = await fetch(`${SUPABASE_FUNCTIONS_URL}?${query}`, {
+        cache: "no-store",
+        headers: {
+          Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+          apikey: SUPABASE_PUBLISHABLE_KEY
+        }
+      });
+      if (!response.ok) throw new Error(`football-data.org proxy HTTP ${response.status}`);
+      return normalizeFootballDataMatches(await response.json());
+    },
+    APP_CONFIG.matchRefreshIntervalMs
+  );
+  return data;
+}
 
 function normalizeApiFootballStatus(status) {
   const code = String(status || "").toUpperCase();
@@ -32,12 +101,13 @@ function normalizeApiFootballMatches(payload) {
   }));
 }
 
-async function fetchApiFootballMatches(date) {
+async function fetchApiFootballMatchesUncached(date) {
   const modes = date ? [{ mode: "date", date }] : [{ mode: "finished" }, { mode: "upcoming" }];
   const responses = await Promise.all(modes.map(async ({ mode, date: targetDate }) => {
     const query = new URLSearchParams({ mode });
     if (targetDate) query.set("date", targetDate);
     const response = await fetch(`${SUPABASE_FUNCTIONS_URL}?${query}`, {
+      cache: "no-store",
       headers: {
         Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
         apikey: SUPABASE_PUBLISHABLE_KEY
@@ -47,9 +117,27 @@ async function fetchApiFootballMatches(date) {
     return normalizeApiFootballMatches(await response.json());
   }));
   const matches = responses.flat();
-  return matches.filter((match, index, list) =>
+  const deduplicated = matches.filter((match, index, list) =>
     list.findIndex((candidate) => candidate.id === match.id) === index
   );
+  if (date) return deduplicated;
+
+  const now = Date.now();
+  const finishedWindowStart = now - (10 * 24 * 60 * 60 * 1000);
+  return deduplicated.filter((match) => {
+    if (match.status !== "finished") return true;
+    const kickoff = match.kickoffAt ? Date.parse(match.kickoffAt) : Number.NaN;
+    return !Number.isFinite(kickoff) || (kickoff >= finishedWindowStart && kickoff <= now);
+  });
+}
+
+async function fetchApiFootballMatches(date) {
+  const { data } = await dedupedFetch(
+    `api_football_matches_${date || "recent"}`,
+    () => fetchApiFootballMatchesUncached(date),
+    APP_CONFIG.apiFootballRefreshIntervalMs
+  );
+  return data;
 }
 
 function normalizeOpenLigaMatches(rows) {
@@ -80,12 +168,167 @@ function normalizeOpenLigaMatches(rows) {
   });
 }
 
-async function fetchOpenLigaMatches() {
-  const season = new Date().getUTCFullYear();
+async function fetchOpenLigaMatchesUncached() {
+  const now = new Date();
+  const season = now.getUTCMonth() >= 7 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
   const response = await fetch(`${OPEN_LIGA_DB_URL}/getmatchdata/bl1/${season}`);
   if (!response.ok) throw new Error(`OpenLigaDB HTTP ${response.status}`);
   const rows = await response.json();
   return normalizeOpenLigaMatches(Array.isArray(rows) ? rows : []);
+}
+
+async function fetchOpenLigaMatches() {
+  const { data } = await dedupedFetch(
+    "openligadb_matches",
+    fetchOpenLigaMatchesUncached,
+    APP_CONFIG.providerRefreshIntervalMs
+  );
+  return data;
+}
+
+async function fetchOpenFootballMatches(date) {
+  const year = date ? Number(date.slice(0, 4)) : new Date().getUTCFullYear();
+  const records = await fetchOpenFootballHistoryYear(year);
+  const today = new Date().toISOString().slice(0, 10);
+  const start = date || new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const end = date || today;
+  return records
+    .filter((record) => record.status === "finished" &&
+      record.match_date >= start && record.match_date <= end)
+    .map((record) => {
+      const score = Array.isArray(record.match_scores) ? record.match_scores[0] : record.match_scores;
+      const home = record.home_team?.name_en || "Home";
+      const away = record.away_team?.name_en || "Away";
+      return {
+        id: record.id,
+        country: record.competitions?.countries?.name_en || "International",
+        competition: record.competitions?.name_en || "Competition",
+        home,
+        away,
+        homeCode: home.slice(0, 3).toUpperCase(),
+        awayCode: away.slice(0, 3).toUpperCase(),
+        homeScore: score?.home_fulltime ?? null,
+        awayScore: score?.away_fulltime ?? null,
+        status: "finished",
+        minute: "FT",
+        kickoffAt: null,
+        matchDate: record.match_date,
+        time: "",
+        isDemo: false,
+        source: "openfootball"
+      };
+    });
+}
+
+function normalizeMatchPart(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function getMatchKey(match) {
+  const date = match.kickoffAt?.slice(0, 10) || match.matchDate || "";
+  const home = normalizeMatchPart(match.home);
+  const away = normalizeMatchPart(match.away);
+  return date && home && away ? `${date}|${home}|${away}` : `id:${match.id}`;
+}
+
+const MATCH_STATUS_PRIORITY = {
+  scheduled: 1,
+  timed: 1,
+  not_started: 1,
+  first_half: 2,
+  halftime: 2,
+  second_half: 2,
+  extra_time: 2,
+  penalty_shootout: 2,
+  live: 2,
+  awarded: 3,
+  finished: 3
+};
+
+export function mergeMatchSources(...groups) {
+  const matches = new Map();
+  for (const match of groups.flat()) {
+    const key = getMatchKey(match);
+    const existing = matches.get(key);
+    if (!existing) {
+      matches.set(key, { ...match, sources: match.source ? [match.source] : [] });
+      continue;
+    }
+
+    const preferIncoming =
+      (MATCH_STATUS_PRIORITY[match.status] || 0) > (MATCH_STATUS_PRIORITY[existing.status] || 0);
+    const preferred = preferIncoming ? match : existing;
+    matches.set(key, {
+      ...existing,
+      ...preferred,
+      homeScore: existing.homeScore ?? match.homeScore,
+      awayScore: existing.awayScore ?? match.awayScore,
+      sources: [...new Set([...(existing.sources || []), ...(match.source ? [match.source] : [])])]
+    });
+  }
+  return [...matches.values()];
+}
+
+async function fetchSupabaseMatches(date) {
+  const client = await getSupabaseClient();
+  if (!client) return [];
+
+  let query = client
+    .from("matches")
+    .select(`
+      id,
+      match_date,
+      kickoff_at,
+      status,
+      elapsed_minutes,
+      competitions(name_en, countries(name_en)),
+      home_team:teams!matches_home_team_id_fkey(name_en, short_name),
+      away_team:teams!matches_away_team_id_fkey(name_en, short_name),
+      match_scores(home_current_score, away_current_score, home_fulltime, away_fulltime)
+    `)
+    .order("kickoff_at", { ascending: true })
+    .limit(100);
+
+  if (date) {
+    query = query.eq("match_date", date);
+  } else {
+    const finishedStart = new Date();
+    finishedStart.setUTCDate(finishedStart.getUTCDate() - 10);
+    const upcomingEnd = new Date();
+    upcomingEnd.setUTCDate(upcomingEnd.getUTCDate() + 14);
+    query = query
+      .gte("match_date", finishedStart.toISOString().slice(0, 10))
+      .lte("match_date", upcomingEnd.toISOString().slice(0, 10));
+  }
+
+  const { data, error } = await query;
+  if (error) throw new Error(`Supabase matches query failed: ${error.message}`);
+  if (!data) return [];
+
+  return data.map((row) => {
+    const scoreObj = Array.isArray(row.match_scores) ? row.match_scores[0] : row.match_scores;
+    return {
+      id: row.id,
+      country: row.competitions?.countries?.name_en || "International",
+      competition: row.competitions?.name_en || "Competition",
+      home: row.home_team?.name_en || "Home",
+      away: row.away_team?.name_en || "Away",
+      homeCode: (row.home_team?.short_name || row.home_team?.name_en || "HOM").slice(0, 3).toUpperCase(),
+      awayCode: (row.away_team?.short_name || row.away_team?.name_en || "AWY").slice(0, 3).toUpperCase(),
+      homeScore: scoreObj?.home_current_score ?? scoreObj?.home_fulltime ?? null,
+      awayScore: scoreObj?.away_current_score ?? scoreObj?.away_fulltime ?? null,
+      status: row.status || "scheduled",
+      minute: row.elapsed_minutes ? `${row.elapsed_minutes}'` : "",
+      kickoffAt: row.kickoff_at,
+      time: "",
+      isDemo: false,
+      source: "supabase"
+    };
+  });
 }
 
 export const DEMO_MATCHES = [
@@ -156,85 +399,79 @@ export const DEMO_MATCHES = [
 ];
 
 export async function fetchMatches({ date } = {}) {
-  try {
-    const apiFootballMatches = await fetchApiFootballMatches(date);
-    if (apiFootballMatches.length > 0) {
-      return {
-        matches: apiFootballMatches,
-        source: "api-football",
-        lastUpdated: new Date().toISOString()
-      };
+  const providers = [
+    {
+      name: "API-Football",
+      fetch: () => fetchProviderWithCooldown(
+        `API-Football:${date || "recent"}`,
+        () => fetchApiFootballMatches(date),
+        APP_CONFIG.apiFootballRefreshIntervalMs
+      )
+    },
+    {
+      name: "football-data.org",
+      fetch: () => fetchProviderWithCooldown(
+        `football-data.org:${date || "recent"}`,
+        () => fetchFootballDataMatches(date),
+        APP_CONFIG.providerRefreshIntervalMs
+      )
+    },
+    {
+      name: "OpenFootball",
+      fetch: () => fetchProviderWithCooldown(
+        `OpenFootball:${date || "recent"}`,
+        () => fetchOpenFootballMatches(date),
+        APP_CONFIG.providerRefreshIntervalMs
+      )
+    },
+    {
+      name: "OpenLigaDB",
+      fetch: () => fetchProviderWithCooldown("OpenLigaDB", async () => {
+        const matches = await fetchOpenLigaMatches();
+        return date ? matches.filter((match) => match.kickoffAt?.slice(0, 10) === date) : matches;
+      }, APP_CONFIG.providerRefreshIntervalMs)
+    },
+    {
+      name: "Supabase",
+      fetch: () => fetchProviderWithCooldown(`Supabase:${date || "recent"}`, async () => {
+        const { data } = await dedupedFetch(
+          `supabase_matches_${date || "recent"}`,
+          () => fetchSupabaseMatches(date),
+          APP_CONFIG.matchRefreshIntervalMs
+        );
+        return data;
+      }, APP_CONFIG.matchRefreshIntervalMs)
     }
-  } catch (error) {
-    console.warn("API-Football unavailable:", error.message);
-  }
+  ];
+  const results = await Promise.allSettled(providers.map((provider) => provider.fetch()));
+  const sourceGroups = [];
+  const activeSources = [];
 
-  try {
-    const openLigaMatches = await fetchOpenLigaMatches();
-    if (openLigaMatches.length > 0) {
-      return {
-        matches: date
-          ? openLigaMatches.filter((match) => match.kickoffAt?.slice(0, 10) === date)
-          : openLigaMatches,
-        source: "openligadb",
-        lastUpdated: new Date().toISOString()
-      };
+  results.forEach((result, index) => {
+    if (result.status === "rejected") {
+      const error = result.reason;
+      console.warn(`${providers[index].name} unavailable:`, error instanceof Error ? error.message : error);
+      return;
     }
-  } catch (error) {
-    console.warn("OpenLigaDB unavailable:", error.message);
-  }
-
-  const client = await getSupabaseClient();
-  if (!client) {
-    return { matches: DEMO_MATCHES, source: "demo", lastUpdated: new Date().toISOString() };
-  }
-
-  let query = client
-    .from("matches")
-    .select(`
-      id,
-      match_date,
-      kickoff_at,
-      status,
-      elapsed_minutes,
-      competitions(name_en, countries(name_en)),
-      home_team:teams!matches_home_team_id_fkey(name_en, short_name),
-      away_team:teams!matches_away_team_id_fkey(name_en, short_name),
-      match_scores(home_current_score, away_current_score, home_fulltime, away_fulltime)
-    `)
-    .order("kickoff_at", { ascending: true })
-    .limit(100);
-
-  if (date) {
-    query = query.eq("match_date", date);
-  }
-
-  const { data, error } = await query;
-  if (error || !data || data.length === 0) {
-    return { matches: DEMO_MATCHES, source: "demo-fallback", lastUpdated: new Date().toISOString() };
-  }
-
-  const normalized = data.map((row) => {
-    const scoreObj = Array.isArray(row.match_scores) ? row.match_scores[0] : row.match_scores;
-    const homeScore = scoreObj?.home_current_score ?? scoreObj?.home_fulltime ?? null;
-    const awayScore = scoreObj?.away_current_score ?? scoreObj?.away_fulltime ?? null;
-    return {
-      id: row.id,
-      country: row.competitions?.countries?.name_en || "International",
-      competition: row.competitions?.name_en || "Competition",
-      home: row.home_team?.name_en || "Home",
-      away: row.away_team?.name_en || "Away",
-      homeCode: (row.home_team?.short_name || row.home_team?.name_en || "HOM").slice(0, 3).toUpperCase(),
-      awayCode: (row.away_team?.short_name || row.away_team?.name_en || "AWY").slice(0, 3).toUpperCase(),
-      homeScore,
-      awayScore,
-      status: row.status || "scheduled",
-      minute: row.elapsed_minutes ? `${row.elapsed_minutes}'` : "",
-      kickoffAt: row.kickoff_at,
-      time: "",
-      isDemo: false
-    };
+    if (result.value.length > 0) {
+      sourceGroups.push(result.value);
+      activeSources.push(providers[index].name);
+    }
   });
 
-  return { matches: normalized, source: "supabase", lastUpdated: new Date().toISOString() };
+  const matches = mergeMatchSources(...sourceGroups);
+  if (matches.length === 0) {
+    return {
+      matches: DEMO_MATCHES,
+      source: sourceGroups.length === 0 ? "demo-fallback" : "demo",
+      lastUpdated: new Date().toISOString()
+    };
+  }
+
+  return {
+    matches,
+    source: activeSources.length > 1 ? "combined" : activeSources[0],
+    sources: activeSources,
+    lastUpdated: new Date().toISOString()
+  };
 }

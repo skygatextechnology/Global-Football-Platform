@@ -13,6 +13,8 @@ let selectedConfederation = "all";
 let selectedCountry = "";
 let lastUpdatedAt = null;
 let unsubscribeRealtime = null;
+let refreshTimer = null;
+let refreshInProgress = false;
 
 const COUNTRY_CONFEDERATIONS = {
   "Albania": "UEFA", "Andorra": "UEFA", "Armenia": "UEFA", "Austria": "UEFA",
@@ -87,7 +89,7 @@ function renderCurrentDate() {
 function renderSyncStatus() {
   const el = document.getElementById("syncStatusLabel");
   if (!el || !lastUpdatedAt) return;
-  const utcTime = new Date(lastUpdatedAt).toISOString().slice(11, 16);
+  const utcTime = new Date(lastUpdatedAt).toISOString().slice(11, 19);
   el.textContent = `Updated ${utcTime} UTC`;
 }
 
@@ -148,8 +150,15 @@ function renderMatches() {
         </div>
         ${matches
           .map((m) => {
-            const kickoffLabel = m.kickoffAt ? formatKickoffTime(m.kickoffAt, lang) : m.time || "--:--";
-            const kickoffDate = m.kickoffAt ? formatMatchDate(m.kickoffAt, lang) : "";
+            const kickoffLabel = m.kickoffAt ? formatKickoffTime(m.kickoffAt, lang) : m.time || "";
+            const kickoffDate = m.kickoffAt
+              ? formatMatchDate(m.kickoffAt, lang)
+              : m.matchDate
+                ? formatMatchDate(`${m.matchDate}T00:00:00Z`, lang)
+                : "";
+            const matchDateTime = kickoffDate
+              ? `${kickoffDate}${kickoffLabel ? ` · ${kickoffLabel}` : ""}`
+              : kickoffLabel || "--:--";
             const scoreText = formatScore(m.homeScore, m.awayScore, m.status);
             return `
           <div class="match-card">
@@ -161,7 +170,7 @@ function renderMatches() {
                   ? `<strong>${t("status_ft", "FT")}</strong>`
                   : `<span>${t("status_ns", "Scheduled")}</span>`
               }
-              <span>${kickoffDate ? `${kickoffDate} · ${kickoffLabel}` : kickoffLabel}</span>
+              <span>${matchDateTime}</span>
             </div>
             <div class="team home">
               <span>${m.home}</span>
@@ -195,21 +204,29 @@ function renderDecades() {
 }
 
 async function refreshMatches() {
-  const result = await fetchMatches();
-  allMatches = result.matches;
-  lastUpdatedAt = result.lastUpdated;
+  if (refreshInProgress) return;
+  refreshInProgress = true;
+  try {
+    const result = await fetchMatches();
+    allMatches = result.matches;
+    lastUpdatedAt = result.lastUpdated;
 
-  const banner = document.getElementById("demoBanner");
-  if (banner) {
-    const isRealSource = ["supabase", "openligadb", "api-football"].includes(result.source);
-    banner.style.display = isRealSource ? "none" : "block";
-    if (!isRealSource) {
-      banner.textContent = "No verified live-source data is currently available.";
+    const banner = document.getElementById("demoBanner");
+    if (banner) {
+      const isRealSource = result.source !== "demo" && result.source !== "demo-fallback";
+      banner.style.display = isRealSource ? "none" : "block";
+      if (!isRealSource) {
+        banner.textContent = "No verified live-source data is currently available.";
+      }
     }
-  }
 
-  renderSyncStatus();
-  renderMatches();
+    renderSyncStatus();
+    renderMatches();
+  } catch (error) {
+    console.error("Unable to refresh homepage matches:", error);
+  } finally {
+    refreshInProgress = false;
+  }
 }
 
 async function bootstrap() {
@@ -235,6 +252,7 @@ async function bootstrap() {
   unsubscribeRealtime = await subscribeToLiveMatchUpdates(() => {
     refreshMatches();
   });
+  refreshTimer = setInterval(refreshMatches, APP_CONFIG.matchRefreshIntervalMs);
 
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
 
@@ -284,6 +302,7 @@ async function bootstrap() {
 }
 
 window.addEventListener("beforeunload", () => {
+  if (refreshTimer) clearInterval(refreshTimer);
   unsubscribeRealtime?.();
 });
 
