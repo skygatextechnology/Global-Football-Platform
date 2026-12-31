@@ -203,17 +203,23 @@ h1 span { display: block; color: #e8c78b; }
 @media (max-width: 700px) {
   .welcome-page, [dir="rtl"] .welcome-page {
     background:
-      linear-gradient(180deg, rgba(5, 15, 27, .38) 0, rgba(5, 15, 27, .55) 165px, rgba(5, 15, 27, .98) 370px, #091522 480px),
+      linear-gradient(180deg, rgba(5, 15, 27, .38) 0, rgba(5, 15, 27, .7) 145px, rgba(5, 15, 27, .97) 250px, #091522 350px),
       url("../images/global-football-welcome.jpeg") center top / auto 430px no-repeat,
       #091522;
   }
   .welcome-header, .welcome-main, .welcome-footer { width: calc(100% - 40px); }
-  .welcome-header { padding-block: 20px; flex-wrap: wrap; row-gap: 12px; }
-  .header-link { font-size: .75rem; }
-  .header-actions { gap: 10px; }
-  .welcome-main { padding-block: 200px 48px; }
-  .eyebrow { margin-bottom: 18px; }
-  .welcome-footer { align-items: flex-start; flex-direction: column; gap: 18px; }
+  .welcome-header { padding-block: 16px; flex-wrap: wrap; row-gap: 8px; }
+  .header-link { display: inline-flex; align-items: center; min-height: 44px; font-size: .8rem; }
+  .header-actions { width: 100%; gap: 16px; }
+  .language-select { min-height: 44px; font-size: 16px; }
+  .welcome-main { padding-block: clamp(110px, 30vw, 165px) 36px; }
+  .eyebrow { margin-bottom: 14px; }
+  h1 { font-size: clamp(2rem, 8vw, 2.4rem); line-height: 1.08; letter-spacing: -.035em; }
+  .intro { margin-top: 18px; font-size: 1rem; }
+  .description { font-size: .9375rem; line-height: 1.6; }
+  .welcome-actions { margin-top: 24px; }
+  .welcome-features { margin-top: 28px; }
+  .welcome-footer { align-items: flex-start; flex-direction: column; gap: 14px; }
 }
 
 @media (max-width: 380px) {
