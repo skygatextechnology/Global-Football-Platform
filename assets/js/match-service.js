@@ -428,7 +428,16 @@ export async function fetchMatches({ date } = {}) {
       name: "OpenLigaDB",
       fetch: () => fetchProviderWithCooldown("OpenLigaDB", async () => {
         const matches = await fetchOpenLigaMatches();
-        return date ? matches.filter((match) => match.kickoffAt?.slice(0, 10) === date) : matches;
+        if (date) return matches.filter((match) => match.kickoffAt?.slice(0, 10) === date);
+
+        const today = new Date().toISOString().slice(0, 10);
+        const finishedFrom = new Date();
+        finishedFrom.setUTCDate(finishedFrom.getUTCDate() - 10);
+        const dateFrom = finishedFrom.toISOString().slice(0, 10);
+        return matches.filter((match) => {
+          const matchDate = match.kickoffAt?.slice(0, 10);
+          return matchDate && matchDate >= dateFrom && matchDate <= today;
+        });
       }, APP_CONFIG.providerRefreshIntervalMs)
     },
     {
