@@ -189,7 +189,7 @@ function renderDecades() {
   const currentYear = new Date().getFullYear();
   const decades = [];
   for (let y = APP_CONFIG.historyStartYear; y <= currentYear; y += 10) {
-    decades.push(`${y}–${y + 9}`);
+    decades.push(`${y}–${Math.min(y + 9, currentYear)}`);
   }
   grid.innerHTML = decades.map((d) => `<div class="decade-card">${d}</div>`).join("");
 }

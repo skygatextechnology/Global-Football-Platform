@@ -48,7 +48,8 @@ export function buildDecades(startYear = APP_CONFIG.historyStartYear) {
   const currentYear = new Date().getFullYear();
   const list = [];
   for (let y = startYear; y <= currentYear; y += 10) {
-    list.push({ label: `${y}–${y + 9}`, start: y, end: y + 9 });
+    const end = Math.min(y + 9, currentYear);
+    list.push({ label: `${y}–${end}`, start: y, end });
   }
   return list;
 }
