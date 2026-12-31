@@ -33,5 +33,7 @@ test("prefers trusted provider badges and falls back without accepting unsafe UR
   assert.equal(safeTeamLogoUrl("https://img.thesports.com/football/team/example.png"), "https://img.thesports.com/football/team/example.png");
   assert.equal(safeTeamLogoUrl("http://img.thesports.com/football/team/example.png"), "");
   assert.equal(safeTeamLogoUrl("https://img.thesports.com.evil.example/image.png"), "");
+  assert.equal(safeTeamLogoUrl("https://highlightly.net/team.png"), "https://highlightly.net/team.png");
+  assert.equal(safeTeamLogoUrl("https://highlightly.net.evil.example/team.png"), "");
   assert.equal(safeTeamLogoUrl("javascript:alert(1)"), "");
 });

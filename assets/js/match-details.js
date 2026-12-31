@@ -4,6 +4,7 @@ import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=sportapi-v1";
 import { fetchMatchDetails } from "./match-detail-service.js";
 import { formatKickoffTime, formatMatchDate, formatScore } from "./utils.js";
 import { fetchSportScoreMatch } from "./sportscore-service.js?v=sportscore-v1";
+import { fetchHighlightlyMatches } from "./highlightly-service.js?v=highlightly-v1";
 
 const UNAVAILABLE_TEXT = "Data unavailable";
 let selectedTab = "overview";
@@ -126,7 +127,8 @@ async function bootstrap() {
   const panel = document.getElementById("tabPanel");
   panel.textContent = "Loading match...";
 
-  const id = new URLSearchParams(window.location.search).get("id");
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get("id");
   if (!id) {
     panel.textContent = "No match was selected.";
     return;
@@ -136,6 +138,9 @@ async function bootstrap() {
   try {
     if (id.startsWith("sportscore-")) {
       match = await fetchSportScoreMatch(id.slice("sportscore-".length));
+    } else if (id.startsWith("highlightly-")) {
+      const result = await fetchHighlightlyMatches(params.get("date") || "");
+      match = result.matches.find((item) => item.id === id);
     } else {
       const result = await fetchMatches();
       match = result.matches.find((item) => item.id === id) || DEMO_MATCHES.find((item) => item.id === id);
@@ -152,6 +157,7 @@ async function bootstrap() {
 
   renderMatchHeader(match);
   document.getElementById("sportScoreAttribution").hidden = match.source !== "SportScore";
+  document.getElementById("highlightlyAttribution").hidden = match.source !== "Highlightly";
   document.querySelectorAll("[data-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll("[data-tab]").forEach((item) => item.classList.remove("btn-primary"));

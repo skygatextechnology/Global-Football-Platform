@@ -19,6 +19,7 @@ const LOGO_HOSTS = new Set([
   "a.espncdn.com",
   "assets.dfb.de",
   "crests.football-data.org",
+  "highlightly.net",
   "i.imgur.com",
   "img.thesports.com",
   "media.api-sports.io",

@@ -6,8 +6,9 @@ import { subscribeToLiveMatchUpdates } from "./live-service.js?v=regional-result
 import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=sportapi-v1";
 import { getRouteParams, syncUrlParams } from "./router.js";
 import { fetchPremierLeagueStandings } from "./standings-service.js";
-import { getTeamImageUrl, loadTeamBadgeDirectory } from "./history-team-images.js?v=sportscore-v1";
+import { getTeamImageUrl, loadTeamBadgeDirectory } from "./history-team-images.js?v=highlightly-v1";
 import { fetchSportScoreMatches } from "./sportscore-service.js?v=sportscore-v1";
+import { fetchHighlightlyMatches } from "./highlightly-service.js?v=highlightly-v1";
 
 let allMatches = [];
 let currentFilter = "finished";
@@ -33,6 +34,10 @@ let sportScoreMatches = [];
 let sportScoreResult = null;
 let sportScoreRefreshInProgress = false;
 let sportScoreTimer = null;
+let highlightlyMatches = [];
+let highlightlyResult = null;
+let highlightlyRefreshInProgress = false;
+let highlightlyTimer = null;
 const MATCH_PAGE_SIZE = 100;
 let visibleMatchLimit = MATCH_PAGE_SIZE;
 
@@ -135,8 +140,9 @@ function renderSourceBanner() {
   if (!banner) return;
   const hasUpcoming = currentFilter === "upcoming" && upcomingMatches.length > 0;
   const hasSportScore = sportScoreMatches.length > 0;
-  banner.style.display = hasVerifiedMatches || hasUpcoming || hasSportScore ? "none" : "block";
-  if (!hasVerifiedMatches && !hasUpcoming && !hasSportScore) {
+  const hasHighlightly = highlightlyMatches.length > 0;
+  banner.style.display = hasVerifiedMatches || hasUpcoming || hasSportScore || hasHighlightly ? "none" : "block";
+  if (!hasVerifiedMatches && !hasUpcoming && !hasSportScore && !hasHighlightly) {
     banner.textContent = t("demo_notice", "No verified live-source data is currently available.");
   }
 }
@@ -173,6 +179,25 @@ function renderSportScoreNotice() {
   notice.hidden = messages.length === 0;
 }
 
+function renderHighlightlyNotice() {
+  const notice = document.getElementById("highlightlyNotice");
+  if (!notice) return;
+  const messages = [];
+  if (highlightlyResult && !highlightlyResult.available) {
+    messages.push(t("highlightly_unavailable", "Highlightly is unavailable; other sources are still shown."));
+  } else if (highlightlyResult?.errors) {
+    messages.push(t("highlightly_partial", "Some Highlightly data is unavailable, delayed or restricted."));
+  }
+  if (highlightlyResult?.truncated) {
+    messages.push(t("highlightly_limit", "Highlightly coverage may be incomplete on busy dates (200-match limit)."));
+  }
+  if (currentFilter === "live" && highlightlyResult?.available) {
+    messages.push(t("highlightly_live_delay", "Highlightly live scores refresh at most once per hour."));
+  }
+  notice.textContent = messages.join(" ");
+  notice.hidden = messages.length === 0;
+}
+
 function renderMatches() {
   const container = document.getElementById("matchesContainer");
   if (!container) return;
@@ -182,8 +207,8 @@ function renderMatches() {
   const finishedStatuses = new Set(["finished", "ft", "awarded"]);
   const window = getUpcomingWindow();
   const matches = currentFilter === "upcoming"
-    ? mergeMatchSources(allMatches, upcomingMatches, sportScoreMatches)
-    : mergeMatchSources(allMatches, sportScoreMatches);
+    ? mergeMatchSources(allMatches, upcomingMatches, sportScoreMatches, highlightlyMatches)
+    : mergeMatchSources(allMatches, sportScoreMatches, highlightlyMatches);
   const filtered = matches.filter((m) => {
     const locationMatch = selectedCountry
       ? m.country === selectedCountry
@@ -241,6 +266,8 @@ function renderMatches() {
               ? `${kickoffDate}${kickoffLabel ? ` · ${kickoffLabel}` : ""}`
               : kickoffLabel || "--:--";
             const scoreText = formatScore(m.homeScore, m.awayScore, m.status);
+            const detailDate = m.id.startsWith("highlightly-") && m.kickoffAt
+              ? `&amp;date=${encodeURIComponent(m.kickoffAt.slice(0, 10))}` : "";
             return `
           <div class="match-card">
             <div class="match-status">
@@ -263,7 +290,7 @@ function renderMatches() {
               <span>${escapeHtml(m.away)}</span>
             </div>
             <div class="match-actions">
-              <a class="btn" href="./pages/match/index.html?id=${encodeURIComponent(m.id)}">${t("btn_details", "Details")}</a>
+              <a class="btn" href="./pages/match/index.html?id=${encodeURIComponent(m.id)}${detailDate}">${t("btn_details", "Details")}</a>
             </div>
           </div>`;
           })
@@ -283,6 +310,24 @@ function renderMatches() {
       visibleMatchLimit += MATCH_PAGE_SIZE;
       renderMatches();
     });
+  }
+}
+
+async function refreshHighlightlyMatches() {
+  if (highlightlyRefreshInProgress) return;
+  highlightlyRefreshInProgress = true;
+  try {
+    const result = await fetchHighlightlyMatches();
+    highlightlyMatches = result.matches;
+    highlightlyResult = { ...result, available: true };
+  } catch (error) {
+    console.error("Unable to load Highlightly matches:", error);
+    highlightlyResult = { available: false, errors: true, truncated: false };
+  } finally {
+    highlightlyRefreshInProgress = false;
+    renderHighlightlyNotice();
+    renderSourceBanner();
+    renderMatches();
   }
 }
 
@@ -400,7 +445,7 @@ async function bootstrap() {
   loadTeamBadgeDirectory()
     .then((directory) => {
       badgeDirectory = directory;
-      if (allMatches.length || sportScoreMatches.length) renderMatches();
+      if (allMatches.length || sportScoreMatches.length || highlightlyMatches.length) renderMatches();
       if (standingsResult) renderStandings();
     })
     .catch((error) => {
@@ -421,7 +466,7 @@ async function bootstrap() {
   const initialLang = getSavedLanguage(APP_CONFIG.defaultLanguage);
   if (langSelect) langSelect.value = initialLang;
 
-  await loadLanguage(initialLang, { version: "sportscore-v1" });
+  await loadLanguage(initialLang, { version: "highlightly-v1" });
   renderCurrentDate();
   renderStandings();
   refreshStandings();
@@ -430,13 +475,14 @@ async function bootstrap() {
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
 
   langSelect?.addEventListener("change", async (e) => {
-    await loadLanguage(e.target.value, { version: "sportscore-v1" });
+    await loadLanguage(e.target.value, { version: "highlightly-v1" });
     renderCurrentDate();
     renderMatches();
     renderStandings();
     renderSourceBanner();
     renderUpcomingNotice();
     renderSportScoreNotice();
+    renderHighlightlyNotice();
   });
 
   document.querySelectorAll("[data-filter]").forEach((btn) => {
@@ -450,6 +496,7 @@ async function bootstrap() {
       syncUrlParams({ filter: currentFilter, q: searchQuery });
       renderSourceBanner();
       renderUpcomingNotice();
+      renderHighlightlyNotice();
       renderMatches();
       if (currentFilter === "upcoming") refreshUpcomingMatches();
     });
@@ -479,6 +526,8 @@ async function bootstrap() {
   renderUpcomingNotice();
   refreshSportScoreMatches();
   sportScoreTimer = setInterval(refreshSportScoreMatches, 60 * 1000);
+  refreshHighlightlyMatches();
+  highlightlyTimer = setInterval(refreshHighlightlyMatches, 10 * 60 * 1000);
   if (currentFilter === "upcoming") refreshUpcomingMatches();
   await refreshMatches();
   unsubscribeRealtime = await subscribeToLiveMatchUpdates(() => {
@@ -491,6 +540,7 @@ window.addEventListener("beforeunload", () => {
   if (refreshTimer) clearInterval(refreshTimer);
   if (standingsTimer) clearInterval(standingsTimer);
   if (sportScoreTimer) clearInterval(sportScoreTimer);
+  if (highlightlyTimer) clearInterval(highlightlyTimer);
   unsubscribeRealtime?.();
 });
 
