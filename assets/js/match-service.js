@@ -66,6 +66,8 @@ export function normalizeFootballDataMatches(payload) {
     minute: "",
     kickoffAt: item.utcDate || null,
     time: "",
+    stadium: item.venue || null,
+    referee: item.referees?.find((referee) => referee.type === "REFEREE")?.name || null,
     isDemo: false,
     source: "football-data.org"
   }));
@@ -114,6 +116,7 @@ export function normalizeEspnMatches(payload, league) {
       minute: status === "live" ? statusDetails.displayClock || "" : "",
       kickoffAt: event.date || competition.date || null,
       time: "",
+      espnLeague: league.id,
       isDemo: false,
       source: "ESPN"
     }];

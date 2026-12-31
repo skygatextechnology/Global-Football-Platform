@@ -80,6 +80,7 @@ test("normalizes football-data.org finished matches for the homepage", () => {
       awayTeam: { name: "Liverpool", tla: "LIV" },
       score: { fullTime: { home: 2, away: 1 } },
       status: "FINISHED",
+      referees: [{ type: "REFEREE", name: "Jane Smith" }],
       utcDate: "2026-12-21T17:30:00Z"
     }]
   });
@@ -98,6 +99,8 @@ test("normalizes football-data.org finished matches for the homepage", () => {
     minute: "",
     kickoffAt: "2026-12-21T17:30:00Z",
     time: "",
+    stadium: null,
+    referee: "Jane Smith",
     isDemo: false,
     source: "football-data.org"
   });
