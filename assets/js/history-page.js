@@ -1,7 +1,7 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
-import { buildDecades, fetchHistoricalRecords } from "./history-service.js";
+import { buildDecades, fetchHistoricalRecords } from "./history-service.js?v=2026-year-end";
 
 let activeDecade = "";
 
