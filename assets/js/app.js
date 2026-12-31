@@ -1,12 +1,13 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
-import { fetchMatches, fetchUpcomingMatches, getUpcomingWindow, isUpcomingMatch, mergeMatchSources } from "./match-service.js?v=upcoming-week-v1";
+import { fetchMatches, fetchUpcomingMatches, getUpcomingWindow, isUpcomingMatch, mergeMatchSources } from "./match-service.js?v=sportscore-v1";
 import { subscribeToLiveMatchUpdates } from "./live-service.js?v=regional-results-window";
 import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=sportapi-v1";
 import { getRouteParams, syncUrlParams } from "./router.js";
 import { fetchPremierLeagueStandings } from "./standings-service.js";
-import { getTeamImageUrl, loadTeamBadgeDirectory } from "./history-team-images.js?v=dashboard-images-v1";
+import { getTeamImageUrl, loadTeamBadgeDirectory } from "./history-team-images.js?v=sportscore-v1";
+import { fetchSportScoreMatches } from "./sportscore-service.js?v=sportscore-v1";
 
 let allMatches = [];
 let currentFilter = "finished";
@@ -28,6 +29,12 @@ let upcomingLoading = false;
 let upcomingAvailable = null;
 let upcomingHasErrors = false;
 let nextUpcomingRefresh = 0;
+let sportScoreMatches = [];
+let sportScoreResult = null;
+let sportScoreRefreshInProgress = false;
+let sportScoreTimer = null;
+const MATCH_PAGE_SIZE = 100;
+let visibleMatchLimit = MATCH_PAGE_SIZE;
 
 function renderTeamBadge(name, code, country, competition, logo) {
   const url = getTeamImageUrl(badgeDirectory, { name, country, competition, logo });
@@ -127,8 +134,9 @@ function renderSourceBanner() {
   const banner = document.getElementById("demoBanner");
   if (!banner) return;
   const hasUpcoming = currentFilter === "upcoming" && upcomingMatches.length > 0;
-  banner.style.display = hasVerifiedMatches || hasUpcoming ? "none" : "block";
-  if (!hasVerifiedMatches && !hasUpcoming) {
+  const hasSportScore = sportScoreMatches.length > 0;
+  banner.style.display = hasVerifiedMatches || hasUpcoming || hasSportScore ? "none" : "block";
+  if (!hasVerifiedMatches && !hasUpcoming && !hasSportScore) {
     banner.textContent = t("demo_notice", "No verified live-source data is currently available.");
   }
 }
@@ -149,6 +157,22 @@ function renderUpcomingNotice() {
   notice.textContent = [range, status].filter(Boolean).join(" ");
 }
 
+function renderSportScoreNotice() {
+  const notice = document.getElementById("sportScoreNotice");
+  if (!notice) return;
+  const messages = [];
+  if (sportScoreResult && !sportScoreResult.available) {
+    messages.push(t("sportscore_unavailable", "SportScore is unavailable; other sources are still shown."));
+  } else if (sportScoreResult?.errors) {
+    messages.push(t("sportscore_partial", "Some SportScore data is unavailable or delayed."));
+  }
+  if (sportScoreResult?.truncated) {
+    messages.push(t("sportscore_limit", "SportScore coverage may be incomplete on busy dates (200-match limit)."));
+  }
+  notice.textContent = messages.join(" ");
+  notice.hidden = messages.length === 0;
+}
+
 function renderMatches() {
   const container = document.getElementById("matchesContainer");
   if (!container) return;
@@ -157,7 +181,9 @@ function renderMatches() {
   const liveStatuses = new Set(["live", "first_half", "halftime", "second_half", "extra_time", "penalty_shootout"]);
   const finishedStatuses = new Set(["finished", "ft", "awarded"]);
   const window = getUpcomingWindow();
-  const matches = currentFilter === "upcoming" ? mergeMatchSources(allMatches, upcomingMatches) : allMatches;
+  const matches = currentFilter === "upcoming"
+    ? mergeMatchSources(allMatches, upcomingMatches, sportScoreMatches)
+    : mergeMatchSources(allMatches, sportScoreMatches);
   const filtered = matches.filter((m) => {
     const locationMatch = selectedCountry
       ? m.country === selectedCountry
@@ -193,7 +219,7 @@ function renderMatches() {
     return;
   }
 
-  const grouped = groupMatchesByCompetition(filtered);
+  const grouped = groupMatchesByCompetition(filtered.slice(0, visibleMatchLimit));
 
   container.innerHTML = Object.entries(grouped)
     .map(
@@ -245,6 +271,36 @@ function renderMatches() {
       </div>`
     )
     .join("");
+
+  if (filtered.length > visibleMatchLimit) {
+    const count = t("matches_showing", "Showing {shown} of {total} matches.")
+      .replace("{shown}", String(visibleMatchLimit)).replace("{total}", String(filtered.length));
+    container.insertAdjacentHTML("beforeend", `<div class="panel" style="text-align:center;">
+      <p>${escapeHtml(count)}</p>
+      <button id="showMoreMatches" class="btn" type="button">${escapeHtml(t("matches_show_more", "Show more matches"))}</button>
+    </div>`);
+    document.getElementById("showMoreMatches").addEventListener("click", () => {
+      visibleMatchLimit += MATCH_PAGE_SIZE;
+      renderMatches();
+    });
+  }
+}
+
+async function refreshSportScoreMatches() {
+  if (sportScoreRefreshInProgress) return;
+  sportScoreRefreshInProgress = true;
+  try {
+    sportScoreResult = await fetchSportScoreMatches();
+    sportScoreMatches = sportScoreResult.matches;
+  } catch (error) {
+    console.error("Unable to load SportScore matches:", error);
+    sportScoreResult = { available: false, errors: 1, truncated: false };
+  } finally {
+    sportScoreRefreshInProgress = false;
+    renderSportScoreNotice();
+    renderSourceBanner();
+    renderMatches();
+  }
 }
 
 async function refreshUpcomingMatches() {
@@ -344,7 +400,7 @@ async function bootstrap() {
   loadTeamBadgeDirectory()
     .then((directory) => {
       badgeDirectory = directory;
-      if (allMatches.length) renderMatches();
+      if (allMatches.length || sportScoreMatches.length) renderMatches();
       if (standingsResult) renderStandings();
     })
     .catch((error) => {
@@ -365,7 +421,7 @@ async function bootstrap() {
   const initialLang = getSavedLanguage(APP_CONFIG.defaultLanguage);
   if (langSelect) langSelect.value = initialLang;
 
-  await loadLanguage(initialLang, { version: "upcoming-week-v1" });
+  await loadLanguage(initialLang, { version: "sportscore-v1" });
   renderCurrentDate();
   renderStandings();
   refreshStandings();
@@ -374,12 +430,13 @@ async function bootstrap() {
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
 
   langSelect?.addEventListener("change", async (e) => {
-    await loadLanguage(e.target.value, { version: "upcoming-week-v1" });
+    await loadLanguage(e.target.value, { version: "sportscore-v1" });
     renderCurrentDate();
     renderMatches();
     renderStandings();
     renderSourceBanner();
     renderUpcomingNotice();
+    renderSportScoreNotice();
   });
 
   document.querySelectorAll("[data-filter]").forEach((btn) => {
@@ -389,6 +446,7 @@ async function bootstrap() {
       document.querySelectorAll("[data-filter]").forEach((b) => b.classList.remove("btn-primary"));
       btn.classList.add("btn-primary");
       currentFilter = filterVal;
+      visibleMatchLimit = MATCH_PAGE_SIZE;
       syncUrlParams({ filter: currentFilter, q: searchQuery });
       renderSourceBanner();
       renderUpcomingNotice();
@@ -406,17 +464,21 @@ async function bootstrap() {
       });
       selectedConfederation = btn.getAttribute("data-confederation") || "all";
       selectedCountry = btn.getAttribute("data-country") || "";
+      visibleMatchLimit = MATCH_PAGE_SIZE;
       renderMatches();
     });
   });
 
   searchInput?.addEventListener("input", (e) => {
     searchQuery = e.target.value;
+    visibleMatchLimit = MATCH_PAGE_SIZE;
     syncUrlParams({ filter: currentFilter, q: searchQuery });
     renderMatches();
   });
 
   renderUpcomingNotice();
+  refreshSportScoreMatches();
+  sportScoreTimer = setInterval(refreshSportScoreMatches, 60 * 1000);
   if (currentFilter === "upcoming") refreshUpcomingMatches();
   await refreshMatches();
   unsubscribeRealtime = await subscribeToLiveMatchUpdates(() => {
@@ -428,6 +490,7 @@ async function bootstrap() {
 window.addEventListener("beforeunload", () => {
   if (refreshTimer) clearInterval(refreshTimer);
   if (standingsTimer) clearInterval(standingsTimer);
+  if (sportScoreTimer) clearInterval(sportScoreTimer);
   unsubscribeRealtime?.();
 });
 

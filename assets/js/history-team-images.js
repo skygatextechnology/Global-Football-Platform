@@ -20,6 +20,7 @@ const LOGO_HOSTS = new Set([
   "assets.dfb.de",
   "crests.football-data.org",
   "i.imgur.com",
+  "img.thesports.com",
   "media.api-sports.io",
   "upload.wikimedia.org"
 ]);

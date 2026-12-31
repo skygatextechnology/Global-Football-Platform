@@ -200,3 +200,15 @@ test("merges provider copies of a fixture and fills missing scores", () => {
   assert.equal(match.awayLogo, "https://upload.wikimedia.org/dortmund.png");
   assert.deepEqual(match.sources, ["football-data.org", "openligadb"]);
 });
+
+test("prefers scores from the match with the more advanced status", () => {
+  const base = { home: "Home", away: "Away", kickoffAt: "2026-12-26T14:30:00Z" };
+  const [match] = mergeMatchSources(
+    [{ ...base, id: "older", status: "live", homeScore: 0, awayScore: 0 }],
+    [{ ...base, id: "sportscore-1", status: "finished", homeScore: 2, awayScore: 1 }]
+  );
+  assert.equal(match.id, "sportscore-1");
+  assert.equal(match.status, "finished");
+  assert.equal(match.homeScore, 2);
+  assert.equal(match.awayScore, 1);
+});

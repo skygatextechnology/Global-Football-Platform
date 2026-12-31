@@ -517,8 +517,8 @@ export function mergeMatchSources(...groups) {
     matches.set(key, {
       ...existing,
       ...preferred,
-      homeScore: existing.homeScore ?? match.homeScore,
-      awayScore: existing.awayScore ?? match.awayScore,
+      homeScore: preferred.homeScore ?? existing.homeScore ?? match.homeScore,
+      awayScore: preferred.awayScore ?? existing.awayScore ?? match.awayScore,
       homeLogo: preferred.homeLogo || existing.homeLogo || match.homeLogo || "",
       awayLogo: preferred.awayLogo || existing.awayLogo || match.awayLogo || "",
       sources: [...new Set([...(existing.sources || []), ...(match.source ? [match.source] : [])])]

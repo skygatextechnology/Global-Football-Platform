@@ -40,6 +40,10 @@ The homepage combines and deduplicates recent fixtures from API-Football, footba
 
 The dashboard's Upcoming filter shows scheduled matches with a known kickoff from now until 168 hours later, excluding the end boundary. It adds ESPN schedules for selected competitions and OpenLigaDB fixtures to the other available sources; ESPN monthly schedules are cached for 30 minutes. Coverage is incomplete and source failures are indicated on the page.
 
+The dashboard also displays results, live scores, fixtures, and available team images from [SportScore](https://sportscore.com/), alongside the existing sources. The browser requests the previous ten UTC calendar days and dates covering the next seven days, plus live scores, directly from SportScore; the provider and image host can see the visitor's IP address. Requests are spaced out and cached in the browser for at least 60 seconds (30 minutes for other dates). SportScore's free-tier limit is approximately 10,000 requests per IP per 24 hours, so visitors sharing an IP also share that allowance. Data can be delayed or incomplete, especially because the fixture API returns at most 200 matches per date. The dashboard reports unavailable, stale, invalid, or potentially truncated SportScore data. SportScore matches link to a detail lookup by their provider ID. The free tier requires visible attribution; consult the [SportScore terms](https://sportscore.com/developers/terms/) and verify any third-party logo rights for your use.
+
+When a dashboard filter returns more than 100 matches, use **Show more matches** to load additional results in batches.
+
 The homepage's Premier League table uses OpenLigaDB's current-season standings and refreshes once per minute while the page is open. The displayed retrieval time is not the time of the provider's last update; data may be delayed. Featured competitions are a curated list, not live standings.
 
 Match details use football-data.org metadata and ESPN summaries for supported competitions. Stadium, referee, events, statistics, and lineups are shown when supplied by those providers; availability varies by fixture and competition.

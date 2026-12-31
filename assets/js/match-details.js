@@ -3,6 +3,7 @@ import { initTheme, toggleTheme } from "./theme-service.js";
 import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=sportapi-v1";
 import { fetchMatchDetails } from "./match-detail-service.js";
 import { formatKickoffTime, formatMatchDate, formatScore } from "./utils.js";
+import { fetchSportScoreMatch } from "./sportscore-service.js?v=sportscore-v1";
 
 const UNAVAILABLE_TEXT = "Data unavailable";
 let selectedTab = "overview";
@@ -133,8 +134,12 @@ async function bootstrap() {
 
   let match;
   try {
-    const result = await fetchMatches();
-    match = result.matches.find((item) => item.id === id) || DEMO_MATCHES.find((item) => item.id === id);
+    if (id.startsWith("sportscore-")) {
+      match = await fetchSportScoreMatch(id.slice("sportscore-".length));
+    } else {
+      const result = await fetchMatches();
+      match = result.matches.find((item) => item.id === id) || DEMO_MATCHES.find((item) => item.id === id);
+    }
   } catch (error) {
     console.error("Unable to load match:", error);
     panel.textContent = "The match could not be loaded. Please try again later.";
@@ -146,6 +151,7 @@ async function bootstrap() {
   }
 
   renderMatchHeader(match);
+  document.getElementById("sportScoreAttribution").hidden = match.source !== "SportScore";
   document.querySelectorAll("[data-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll("[data-tab]").forEach((item) => item.classList.remove("btn-primary"));
