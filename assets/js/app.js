@@ -10,6 +10,7 @@ let allMatches = [];
 let currentFilter = "finished";
 let searchQuery = "";
 let selectedConfederation = "all";
+let selectedCountry = "";
 let lastUpdatedAt = null;
 let unsubscribeRealtime = null;
 
@@ -95,7 +96,7 @@ function renderMatches() {
   if (!container) return;
 
   const historySection = document.getElementById("history");
-  if (historySection) historySection.hidden = selectedConfederation !== "all";
+  if (historySection) historySection.hidden = selectedConfederation !== "all" || Boolean(selectedCountry);
 
   const lang = document.documentElement.getAttribute("lang") || "en";
   const liveStatuses = new Set(["live", "first_half", "halftime", "second_half", "extra_time", "penalty_shootout"]);
@@ -104,8 +105,9 @@ function renderMatches() {
   const now = Date.now();
   const filtered = allMatches.filter((m) => {
     const kickoffTime = m.kickoffAt ? Date.parse(m.kickoffAt) : Number.NaN;
-    const confederationMatch =
-      selectedConfederation === "all" || getMatchConfederation(m) === selectedConfederation;
+    const locationMatch = selectedCountry
+      ? m.country === selectedCountry
+      : selectedConfederation === "all" || getMatchConfederation(m) === selectedConfederation;
     const matchesFilter =
       (currentFilter === "finished" && finishedStatuses.has(m.status)) ||
       (currentFilter === "live" && liveStatuses.has(m.status)) ||
@@ -117,7 +119,7 @@ function renderMatches() {
       m.away.toLowerCase().includes(q) ||
       m.competition.toLowerCase().includes(q) ||
       m.country.toLowerCase().includes(q);
-    return confederationMatch && matchesFilter && matchesSearch;
+    return locationMatch && matchesFilter && matchesSearch;
   }).sort((a, b) => {
     const aTime = a.kickoffAt ? Date.parse(a.kickoffAt) : Number.NaN;
     const bTime = b.kickoffAt ? Date.parse(b.kickoffAt) : Number.NaN;
@@ -129,7 +131,7 @@ function renderMatches() {
   });
 
   if (filtered.length === 0) {
-    const isEmptyRegion = selectedConfederation !== "all";
+    const isEmptyRegion = selectedConfederation !== "all" || Boolean(selectedCountry);
     container.innerHTML = `<div class="panel" style="text-align:center;color:var(--text-secondary);">${isEmptyRegion ? "No data available." : "No matches found."}</div>`;
     return;
   }
@@ -256,9 +258,20 @@ async function bootstrap() {
 
   document.querySelectorAll("[data-confederation]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-confederation]").forEach((item) => item.classList.remove("active"));
+      document.querySelectorAll("[data-confederation], [data-country]").forEach((item) => item.classList.remove("active"));
       btn.classList.add("active");
       selectedConfederation = btn.getAttribute("data-confederation");
+      selectedCountry = "";
+      renderMatches();
+    });
+  });
+
+  document.querySelectorAll("[data-country]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-confederation], [data-country]").forEach((item) => item.classList.remove("active"));
+      btn.classList.add("active");
+      selectedConfederation = "all";
+      selectedCountry = btn.getAttribute("data-country");
       renderMatches();
     });
   });
