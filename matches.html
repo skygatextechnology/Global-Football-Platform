@@ -103,22 +103,20 @@
           <li class="sidebar-item"><span>FIFA World Cup</span><span>INT</span></li>
         </ul>
 
-        <h3 class="panel-title" data-i18n="sidebar_standings">Sample Standings</h3>
-        <table class="standings-table">
+        <h3 class="panel-title" data-i18n="sidebar_standings">Premier League Standings</h3>
+        <p id="standingsStatus" role="status" style="color:var(--text-secondary);font-size:0.8rem;margin-bottom:10px;">Loading standings...</p>
+        <table id="standingsTable" class="standings-table" hidden>
           <thead>
             <tr>
               <th>#</th>
-              <th>Club</th>
-              <th>P</th>
-              <th>Pts</th>
+              <th data-i18n="standings_club">Club</th>
+              <th data-i18n="standings_played">P</th>
+              <th data-i18n="standings_points">Pts</th>
             </tr>
           </thead>
-          <tbody>
-            <tr><td>1</td><td>Arsenal</td><td>18</td><td>42</td></tr>
-            <tr><td>2</td><td>Liverpool</td><td>18</td><td>40</td></tr>
-            <tr><td>3</td><td>Man City</td><td>18</td><td>37</td></tr>
-          </tbody>
+          <tbody id="standingsRows"></tbody>
         </table>
+        <p style="color:var(--text-secondary);font-size:0.8rem;margin-top:10px;"><span data-i18n="standings_source">Data</span>: <a href="https://www.openligadb.de/">OpenLigaDB</a></p>
       </aside>
     </div>
   </main>
@@ -132,6 +130,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./assets/js/app.js?v=sportapi-v1"></script>
+  <script type="module" src="./assets/js/app.js?v=standings-v1"></script>
 </body>
 </html>

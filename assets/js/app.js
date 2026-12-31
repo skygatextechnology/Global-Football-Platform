@@ -5,6 +5,7 @@ import { fetchMatches } from "./match-service.js?v=sportapi-v1";
 import { subscribeToLiveMatchUpdates } from "./live-service.js?v=regional-results-window";
 import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=sportapi-v1";
 import { getRouteParams, syncUrlParams } from "./router.js";
+import { fetchPremierLeagueStandings } from "./standings-service.js";
 
 let allMatches = [];
 let currentFilter = "finished";
@@ -15,6 +16,10 @@ let lastUpdatedAt = null;
 let unsubscribeRealtime = null;
 let refreshTimer = null;
 let refreshInProgress = false;
+let standingsTimer = null;
+let standingsResult = null;
+let standingsFailed = false;
+let standingsRefreshInProgress = false;
 
 const COUNTRY_CONFEDERATIONS = {
   "Albania": "UEFA", "Andorra": "UEFA", "Armenia": "UEFA", "Austria": "UEFA",
@@ -216,6 +221,50 @@ async function refreshMatches() {
   }
 }
 
+function renderStandings() {
+  const status = document.getElementById("standingsStatus");
+  const table = document.getElementById("standingsTable");
+  const body = document.getElementById("standingsRows");
+  if (!status || !table || !body) return;
+
+  const rows = standingsResult?.data || [];
+  table.hidden = rows.length === 0;
+  body.innerHTML = rows.map((row) => `
+    <tr>
+      <td>${row.position}</td>
+      <td>${escapeHtml(row.team)}</td>
+      <td>${row.played}</td>
+      <td>${row.points}</td>
+    </tr>`).join("");
+
+  if (!rows.length) {
+    status.textContent = standingsFailed
+      ? t("standings_unavailable", "Standings are unavailable. Please try again later.")
+      : standingsResult
+        ? t("standings_empty", "No standings are available for this season.")
+        : t("standings_loading", "Loading standings...");
+  } else {
+    const season = standingsResult.season;
+    const time = new Date(standingsResult.retrievedAt).toISOString().slice(11, 16);
+    status.textContent = `${season}/${String(season + 1).slice(-2)} · ${t("standings_retrieved", "Retrieved")} ${time} UTC · ${t("standings_delayed", "Provider data may be delayed.")}${standingsFailed ? ` ${t("standings_refresh_failed", "Refresh failed; showing the last available table.")}` : ""}`;
+  }
+}
+
+async function refreshStandings() {
+  if (standingsRefreshInProgress) return;
+  standingsRefreshInProgress = true;
+  try {
+    standingsResult = await fetchPremierLeagueStandings();
+    standingsFailed = false;
+  } catch (error) {
+    standingsFailed = true;
+    console.error("Unable to load standings:", error);
+  } finally {
+    standingsRefreshInProgress = false;
+  }
+  renderStandings();
+}
+
 async function bootstrap() {
   initTheme(APP_CONFIG.defaultTheme);
 
@@ -231,8 +280,11 @@ async function bootstrap() {
   const initialLang = getSavedLanguage(APP_CONFIG.defaultLanguage);
   if (langSelect) langSelect.value = initialLang;
 
-  await loadLanguage(initialLang);
+  await loadLanguage(initialLang, { version: "standings-v1" });
   renderCurrentDate();
+  renderStandings();
+  refreshStandings();
+  standingsTimer = setInterval(refreshStandings, 60 * 1000);
   await refreshMatches();
 
   unsubscribeRealtime = await subscribeToLiveMatchUpdates(() => {
@@ -243,9 +295,10 @@ async function bootstrap() {
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
 
   langSelect?.addEventListener("change", async (e) => {
-    await loadLanguage(e.target.value);
+    await loadLanguage(e.target.value, { version: "standings-v1" });
     renderCurrentDate();
     renderMatches();
+    renderStandings();
   });
 
   document.querySelectorAll("[data-filter]").forEach((btn) => {
@@ -289,6 +342,7 @@ async function bootstrap() {
 
 window.addEventListener("beforeunload", () => {
   if (refreshTimer) clearInterval(refreshTimer);
+  if (standingsTimer) clearInterval(standingsTimer);
   unsubscribeRealtime?.();
 });
 
