@@ -9,6 +9,7 @@
     "build": "node scripts/generate-sitemaps.js",
     "test": "node --test",
     "import:history": "node scripts/import-history.js",
+    "import:international-history": "node scripts/import-international-history.js",
     "sync:daily": "node scripts/sync-daily.js",
     "sync:live": "node scripts/sync-live.js",
     "validate:data": "node scripts/validate-data.js",

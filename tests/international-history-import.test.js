@@ -1,0 +1,70 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseTournamentFile } from "../scripts/import-international-history.js";
+
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+test("parses World Cup fixtures with day-first dates and extra-time annotations", () => {
+  const records = parseTournamentFile({
+    text: "30 May    Chile           3-1  Switzerland   @ Estadio Nacional\n17 June   Brazil           3-1  Czechoslovakia a.e.t. @ Estadio Nacional",
+    year: 1962,
+    competition: "FIFA World Cup",
+    hostCountry: "Chile"
+  });
+
+  assert.equal(records.length, 2);
+  assert.equal(records[0].match_date, "1962-05-30");
+  assert.equal(records[0].home_team.name_en, "Chile");
+  assert.equal(records[1].away_team.name_en, "Czechoslovakia");
+  assert.equal(records[1].match_scores[0].home_fulltime, 3);
+});
+
+test("parses Euros using the date heading that precedes match lines", () => {
+  const records = parseTournamentFile({
+    text: "July 6\n  20:00    France  v Yugoslavia   4-5 @ Parc des Princes",
+    year: 1960,
+    competition: "UEFA European Championship",
+    hostCountry: "France"
+  });
+
+  assert.equal(records.length, 1);
+  assert.equal(records[0].match_date, "1960-07-06");
+  assert.equal(records[0].away_team.name_en, "Yugoslavia");
+  assert.equal(records[0].match_scores[0].away_fulltime, 5);
+});
+
+test("keeps a date heading for undated match lines in older tournament files", () => {
+  const records = parseTournamentFile({
+    text: "June 14 20:00 @ Antwerpen\nWest Germany     2-1 Belgium",
+    year: 1972,
+    competition: "UEFA European Championship",
+    hostCountry: "Belgium"
+  });
+
+  assert.equal(records.length, 1);
+  assert.equal(records[0].match_date, "1972-06-14");
+  assert.equal(records[0].home_team.name_en, "West Germany");
+  assert.equal(records[0].away_team.name_en, "Belgium");
+});
+
+test("bundles recorded tournament results across the 1960–1999 archive period", () => {
+  const archive = JSON.parse(
+    fs.readFileSync(path.join(projectRoot, "assets", "data", "major-tournaments-1960-1999.json"), "utf8")
+  );
+  const records = archive.records;
+
+  assert.ok(records.some((match) => match.match_date === "1960-07-10" &&
+    match.competitions.name_en === "UEFA European Championship"));
+  assert.ok(records.some((match) => match.match_date === "1962-06-17" &&
+    match.competitions.name_en === "FIFA World Cup"));
+  assert.ok(records.some((match) => match.match_date.startsWith("1998-") &&
+    match.competitions.name_en === "FIFA World Cup"));
+  assert.ok(records.every((match) => {
+    const year = Number(match.match_date.slice(0, 4));
+    const score = match.match_scores[0];
+    return year >= 1960 && year <= 1999 && Number.isInteger(score.home_fulltime) && Number.isInteger(score.away_fulltime);
+  }));
+});

@@ -1,6 +1,10 @@
 import { APP_CONFIG } from "./config.js";
 import { getSupabaseClient } from "./supabase-client.js";
 
+const TOURNAMENT_HISTORY_START = 1960;
+const TOURNAMENT_HISTORY_END = 1999;
+let tournamentArchivePromise;
+
 async function fetchOpenLigaHistory({ decade, year }) {
   const [startStr, endStr] = String(decade || "").split("–");
   const startYear = year ? Number(year) : Number(startStr);
@@ -44,6 +48,75 @@ async function fetchOpenLigaHistory({ decade, year }) {
   });
 }
 
+async function fetchTournamentHistory({ decade, year, country, competition, team }) {
+  const [decadeStart, decadeEnd] = String(decade || "").split("–").map(Number);
+  const startYear = year ? Number(year) : decadeStart;
+  const endYear = year ? Number(year) : decadeEnd;
+  if (
+    !Number.isFinite(startYear) ||
+    !Number.isFinite(endYear) ||
+    endYear < TOURNAMENT_HISTORY_START ||
+    startYear > TOURNAMENT_HISTORY_END
+  ) {
+    return [];
+  }
+
+  tournamentArchivePromise ||= fetch(new URL("../data/major-tournaments-1960-1999.json", import.meta.url))
+    .then((response) => {
+      if (!response.ok) throw new Error(`Historical tournament archive request failed (${response.status}).`);
+      return response.json();
+    })
+    .then((archive) => {
+      if (!Array.isArray(archive.records)) throw new Error("Historical tournament archive has an invalid format.");
+      return archive.records;
+    });
+
+  const records = await tournamentArchivePromise;
+  return records.filter((row) => {
+    const matchYear = Number(row.match_date?.slice(0, 4));
+    const countryName = row.competitions?.countries?.name_en || "";
+    const competitionName = row.competitions?.name_en || "";
+    const home = row.home_team?.name_en || "";
+    const away = row.away_team?.name_en || "";
+    if (matchYear < startYear || matchYear > endYear) return false;
+    if (country && !countryName.toLowerCase().includes(country.toLowerCase())) return false;
+    if (competition && !competitionName.toLowerCase().includes(competition.toLowerCase())) return false;
+    if (team && !home.toLowerCase().includes(team.toLowerCase()) && !away.toLowerCase().includes(team.toLowerCase())) {
+      return false;
+    }
+    return true;
+  });
+}
+
+function filterSupabaseRecords(records, { country, competition, team }) {
+  return records.filter((row) => {
+    const countryName = row.competitions?.countries?.name_en || "";
+    const competitionName = row.competitions?.name_en || "";
+    const home = row.home_team?.name_en || "";
+    const away = row.away_team?.name_en || "";
+    if (country && !countryName.toLowerCase().includes(country.toLowerCase())) return false;
+    if (competition && !competitionName.toLowerCase().includes(competition.toLowerCase())) return false;
+    if (team && !home.toLowerCase().includes(team.toLowerCase()) && !away.toLowerCase().includes(team.toLowerCase())) {
+      return false;
+    }
+    return true;
+  });
+}
+
+function mergeRecords(...recordGroups) {
+  const unique = new Map();
+  for (const row of recordGroups.flat()) {
+    const key = [
+      row.match_date,
+      row.home_team?.name_en?.toLowerCase(),
+      row.away_team?.name_en?.toLowerCase(),
+      row.competitions?.name_en?.toLowerCase()
+    ].join("|");
+    if (!unique.has(key)) unique.set(key, row);
+  }
+  return [...unique.values()].sort((a, b) => b.match_date.localeCompare(a.match_date));
+}
+
 export function buildDecades(startYear = APP_CONFIG.historyStartYear) {
   const currentYear = new Date().getFullYear();
   const list = [];
@@ -55,11 +128,20 @@ export function buildDecades(startYear = APP_CONFIG.historyStartYear) {
 }
 
 export async function fetchHistoricalRecords({ decade, year, country, competition, team } = {}) {
+  const filters = { country, competition, team };
+  const tournamentRecords = await fetchTournamentHistory({ decade, year, ...filters });
   const client = await getSupabaseClient();
   if (!client) {
+    if (tournamentRecords.length > 0) {
+      return {
+        records: tournamentRecords,
+        coverageNote: `OpenFootball CC0: ${tournamentRecords.length} FIFA World Cup and UEFA European Championship results shown.`,
+        source: "openfootball"
+      };
+    }
     return {
       records: [],
-      coverageNote: "Data unavailable - connect Supabase and import verified historical seasons (1960-present).",
+      coverageNote: "Data unavailable - connect Supabase to load additional historical matches.",
       source: "unconfigured"
     };
   }
@@ -91,6 +173,13 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
 
   const { data, error } = await query;
   if (error || !data) {
+    if (tournamentRecords.length > 0) {
+      return {
+        records: tournamentRecords,
+        coverageNote: `OpenFootball CC0: ${tournamentRecords.length} FIFA World Cup and UEFA European Championship results shown. Supabase query failed: ${error?.message || "no data returned"}.`,
+        source: "openfootball"
+      };
+    }
     const openLigaRecords = await fetchOpenLigaHistory({ decade, year });
     if (openLigaRecords.length > 0) {
       return {
@@ -106,18 +195,8 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
     };
   }
 
-  const filtered = data.filter((row) => {
-    const cName = row.competitions?.countries?.name_en || "";
-    const compName = row.competitions?.name_en || "";
-    const home = row.home_team?.name_en || "";
-    const away = row.away_team?.name_en || "";
-    if (country && !cName.toLowerCase().includes(country.toLowerCase())) return false;
-    if (competition && !compName.toLowerCase().includes(competition.toLowerCase())) return false;
-    if (team && !home.toLowerCase().includes(team.toLowerCase()) && !away.toLowerCase().includes(team.toLowerCase())) {
-      return false;
-    }
-    return true;
-  });
+  const supabaseRecords = filterSupabaseRecords(data, filters);
+  const filtered = mergeRecords(supabaseRecords, tournamentRecords);
 
   if (filtered.length === 0) {
     const openLigaRecords = await fetchOpenLigaHistory({ decade, year });
@@ -130,9 +209,17 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
     }
   }
 
+  const sourceNotes = [];
+  if (supabaseRecords.length > 0) sourceNotes.push(`${supabaseRecords.length} Supabase records`);
+  if (tournamentRecords.length > 0) {
+    sourceNotes.push(`${tournamentRecords.length} OpenFootball CC0 World Cup and UEFA Euro records`);
+  }
+
   return {
     records: filtered,
-    coverageNote: filtered.length === 0 ? "Data unavailable for selected filters." : `${filtered.length} recorded matches shown.`,
-    source: "supabase"
+    coverageNote: filtered.length === 0
+      ? "No verified records for these filters. The imported archive includes available FIFA World Cup and UEFA European Championship results from 1960–1999."
+      : `${sourceNotes.join("; ")} shown.`,
+    source: tournamentRecords.length > 0 ? "supabase+openfootball" : "supabase"
   };
 }

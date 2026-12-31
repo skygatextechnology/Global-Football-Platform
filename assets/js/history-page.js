@@ -1,7 +1,7 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
-import { buildDecades, fetchHistoricalRecords } from "./history-service.js?v=2026-year-end";
+import { buildDecades, fetchHistoricalRecords } from "./history-service.js?v=international-history-1960-1999";
 
 let activeDecade = "";
 
@@ -49,7 +49,7 @@ async function loadArchive() {
   if (!listEl) return;
 
   if (!result.records || result.records.length === 0) {
-    listEl.innerHTML = `<div class="panel" style="color:var(--text-secondary);">Data unavailable</div>`;
+    listEl.innerHTML = `<div class="panel" style="color:var(--text-secondary);">No verified matches available for this selection.</div>`;
     return;
   }
 
