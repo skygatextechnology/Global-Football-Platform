@@ -48,8 +48,7 @@ async function fetchOpenLigaHistory({ decade, year }) {
   });
 }
 
-async function fetchTournamentHistory({ decade, year, country, competition, team }) {
-  const dateRange = getHistoryDateRange({ decade, year });
+async function fetchTournamentHistory(dateRange) {
   if (!dateRange || dateRange.endYear < TOURNAMENT_HISTORY_START || dateRange.startYear > TOURNAMENT_HISTORY_END) {
     return [];
   }
@@ -67,32 +66,7 @@ async function fetchTournamentHistory({ decade, year, country, competition, team
   const records = await tournamentArchivePromise;
   return records.filter((row) => {
     const matchYear = Number(row.match_date?.slice(0, 4));
-    const countryName = row.competitions?.countries?.name_en || "";
-    const competitionName = row.competitions?.name_en || "";
-    const home = row.home_team?.name_en || "";
-    const away = row.away_team?.name_en || "";
-    if (matchYear < dateRange.startYear || matchYear > dateRange.endYear) return false;
-    if (country && !countryName.toLowerCase().includes(country.toLowerCase())) return false;
-    if (competition && !competitionName.toLowerCase().includes(competition.toLowerCase())) return false;
-    if (team && !home.toLowerCase().includes(team.toLowerCase()) && !away.toLowerCase().includes(team.toLowerCase())) {
-      return false;
-    }
-    return true;
-  });
-}
-
-function filterSupabaseRecords(records, { country, competition, team }) {
-  return records.filter((row) => {
-    const countryName = row.competitions?.countries?.name_en || "";
-    const competitionName = row.competitions?.name_en || "";
-    const home = row.home_team?.name_en || "";
-    const away = row.away_team?.name_en || "";
-    if (country && !countryName.toLowerCase().includes(country.toLowerCase())) return false;
-    if (competition && !competitionName.toLowerCase().includes(competition.toLowerCase())) return false;
-    if (team && !home.toLowerCase().includes(team.toLowerCase()) && !away.toLowerCase().includes(team.toLowerCase())) {
-      return false;
-    }
-    return true;
+    return matchYear >= dateRange.startYear && matchYear <= dateRange.endYear;
   });
 }
 
@@ -101,18 +75,16 @@ export function getHistoryDateRange({ decade, year } = {}) {
   let startYear = APP_CONFIG.historyStartYear;
   let endYear = currentYear;
 
-  if (decade) {
+  if (year) {
+    const selectedYear = Number(year);
+    if (!Number.isInteger(selectedYear) || selectedYear < startYear || selectedYear > currentYear) return null;
+    startYear = selectedYear;
+    endYear = selectedYear;
+  } else if (decade) {
     const match = String(decade).match(/^(\d{4})–(\d{4})$/);
     if (!match) return null;
     startYear = Math.max(startYear, Number(match[1]));
     endYear = Math.min(endYear, Number(match[2]));
-  }
-
-  if (year) {
-    const selectedYear = Number(year);
-    if (!Number.isInteger(selectedYear) || selectedYear < startYear || selectedYear > endYear) return null;
-    startYear = selectedYear;
-    endYear = selectedYear;
   }
 
   if (startYear > endYear) return null;
@@ -124,13 +96,22 @@ export function getHistoryDateRange({ decade, year } = {}) {
   };
 }
 
-export function filterCompletedHistoryRecords(records, dateRange) {
+export function filterCompletedHistoryRecords(records, dateRange, { country, competition, team } = {}) {
   if (!dateRange) return [];
   return records.filter((row) => {
     const matchDate = row.match_date || "";
-    return row.status?.toLowerCase() === "finished" &&
-      matchDate >= dateRange.startDate &&
-      matchDate <= dateRange.endDate;
+    const countryName = row.competitions?.countries?.name_en || "";
+    const competitionName = row.competitions?.name_en || "";
+    const home = row.home_team?.name_en || "";
+    const away = row.away_team?.name_en || "";
+    if (row.status?.toLowerCase() !== "finished") return false;
+    if (matchDate < dateRange.startDate || matchDate > dateRange.endDate) return false;
+    if (country && !countryName.toLowerCase().includes(country.toLowerCase())) return false;
+    if (competition && !competitionName.toLowerCase().includes(competition.toLowerCase())) return false;
+    if (team && !home.toLowerCase().includes(team.toLowerCase()) && !away.toLowerCase().includes(team.toLowerCase())) {
+      return false;
+    }
+    return true;
   });
 }
 
@@ -172,8 +153,8 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
       source: "none"
     };
   }
-  const tournamentRecords = await fetchTournamentHistory({ decade, year, ...filters });
-  const finishedTournamentRecords = filterCompletedHistoryRecords(tournamentRecords, dateRange);
+  const tournamentRecords = await fetchTournamentHistory(dateRange);
+  const finishedTournamentRecords = filterCompletedHistoryRecords(tournamentRecords, dateRange, filters);
   const client = await getSupabaseClient();
   if (!client) {
     if (finishedTournamentRecords.length > 0) {
@@ -218,7 +199,8 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
     }
     const openLigaRecords = filterCompletedHistoryRecords(
       await fetchOpenLigaHistory({ decade, year }),
-      dateRange
+      dateRange,
+      filters
     );
     if (openLigaRecords.length > 0) {
       return {
@@ -234,13 +216,14 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
     };
   }
 
-  const supabaseRecords = filterSupabaseRecords(filterCompletedHistoryRecords(data, dateRange), filters);
+  const supabaseRecords = filterCompletedHistoryRecords(data, dateRange, filters);
   const filtered = mergeRecords(supabaseRecords, finishedTournamentRecords);
 
   if (filtered.length === 0) {
     const openLigaRecords = filterCompletedHistoryRecords(
       await fetchOpenLigaHistory({ decade, year }),
-      dateRange
+      dateRange,
+      filters
     );
     if (openLigaRecords.length > 0) {
       return {

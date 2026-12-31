@@ -5,7 +5,7 @@ import {
   buildDecades,
   fetchHistoricalRecords,
   sortHistoricalRecords
-} from "./history-service.js?v=history-finished-current-range";
+} from "./history-service.js?v=history-filters-v2";
 
 let activeDecade = "";
 
@@ -26,10 +26,23 @@ function renderDecadeButtons() {
   container.querySelectorAll("[data-decade]").forEach((btn) => {
     btn.addEventListener("click", () => {
       activeDecade = btn.getAttribute("data-decade");
+      const yearFilter = document.getElementById("yearFilter");
+      if (yearFilter) yearFilter.value = "";
       renderDecadeButtons();
       loadArchive();
     });
   });
+}
+
+function applyArchiveFilters() {
+  const year = Number(document.getElementById("yearFilter")?.value);
+  const currentYear = new Date().getFullYear();
+  if (Number.isInteger(year) && year >= APP_CONFIG.historyStartYear && year <= currentYear) {
+    const decadeStart = Math.floor(year / 10) * 10;
+    activeDecade = `${decadeStart}–${Math.min(decadeStart + 9, currentYear)}`;
+    renderDecadeButtons();
+  }
+  return loadArchive();
 }
 
 async function loadArchive() {
@@ -80,6 +93,9 @@ async function loadArchive() {
 
 async function bootstrap() {
   initTheme(APP_CONFIG.defaultTheme);
+  const yearFilter = document.getElementById("yearFilter");
+  if (yearFilter) yearFilter.max = String(new Date().getFullYear());
+
   const langSelect = document.getElementById("languageSelect");
   const lang = getSavedLanguage(APP_CONFIG.defaultLanguage);
   if (langSelect) langSelect.value = lang;
@@ -95,7 +111,10 @@ async function bootstrap() {
   langSelect?.addEventListener("change", async (e) => {
     await loadLanguage(e.target.value);
   });
-  document.getElementById("applyFiltersBtn")?.addEventListener("click", loadArchive);
+  document.getElementById("archiveFilters")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    applyArchiveFilters();
+  });
 }
 
 bootstrap();

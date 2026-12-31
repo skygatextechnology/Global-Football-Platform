@@ -44,18 +44,18 @@
 
     <div id="archiveDecades" class="filter-tabs"></div>
 
-    <section class="panel" style="margin-bottom:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
-      <input id="yearFilter" class="search-input" type="number" min="1960" max="2099" placeholder="Year (e.g. 1974)" />
+    <form id="archiveFilters" class="panel" style="margin-bottom:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
+      <input id="yearFilter" class="search-input" type="number" min="1960" placeholder="Year (e.g. 1974)" />
       <input id="countryFilter" class="search-input" type="text" placeholder="Country" />
       <input id="competitionFilter" class="search-input" type="text" placeholder="Competition" />
       <input id="teamFilter" class="search-input" type="text" placeholder="Team" />
-      <button id="applyFiltersBtn" class="btn btn-primary" type="button">Apply Filters</button>
-    </section>
+      <button id="applyFiltersBtn" class="btn btn-primary" type="submit">Apply Filters</button>
+    </form>
 
     <div id="coverageNote" class="demo-banner">Checking historical data coverage...</div>
     <div id="archiveResults"></div>
   </main>
 
-  <script type="module" src="./assets/js/history-page.js?v=history-finished-current-range"></script>
+  <script type="module" src="./assets/js/history-page.js?v=history-filters-v2"></script>
 </body>
 </html>

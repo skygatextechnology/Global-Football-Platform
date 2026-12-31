@@ -88,13 +88,27 @@ test("keeps only finished matches inside the selected decade and current year", 
   const decadeStart = Math.floor(currentYear / 10) * 10;
   const dateRange = getHistoryDateRange({ decade: `${decadeStart}–${currentYear + 9}` });
   const records = [
-    { match_date: `${currentYear}-12-20`, status: "finished" },
+    {
+      match_date: `${currentYear}-12-20`,
+      status: "finished",
+      competitions: { name_en: "Cup", countries: { name_en: "Brazil" } },
+      home_team: { name_en: "Brazil" },
+      away_team: { name_en: "France" }
+    },
     { match_date: `${currentYear}-12-21`, status: "scheduled" },
     { match_date: `${currentYear + 1}-01-01`, status: "finished" }
   ];
 
   assert.equal(dateRange.endYear, currentYear);
   assert.deepEqual(filterCompletedHistoryRecords(records, dateRange), [records[0]]);
+  assert.deepEqual(
+    filterCompletedHistoryRecords(records, dateRange, { country: "brazil", competition: "cup", team: "france" }),
+    [records[0]]
+  );
+  assert.equal(getHistoryDateRange({
+    decade: `${decadeStart}–${currentYear}`,
+    year: String(currentYear - 2)
+  }).startYear, currentYear - 2);
   assert.equal(getHistoryDateRange({
     decade: `${decadeStart}–${currentYear}`,
     year: String(currentYear + 1)
