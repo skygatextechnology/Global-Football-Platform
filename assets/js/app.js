@@ -7,7 +7,7 @@ import { formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetit
 import { getRouteParams, syncUrlParams } from "./router.js";
 
 let allMatches = [];
-let currentFilter = "all";
+let currentFilter = "finished";
 let searchQuery = "";
 let lastUpdatedAt = null;
 let unsubscribeRealtime = null;
@@ -36,8 +36,16 @@ function renderMatches() {
   if (!container) return;
 
   const lang = document.documentElement.getAttribute("lang") || "en";
+  const liveStatuses = new Set(["live", "first_half", "halftime", "second_half", "extra_time", "penalty_shootout"]);
+  const upcomingStatuses = new Set(["scheduled", "not_started", "upcoming", "timed"]);
+  const finishedStatuses = new Set(["finished", "ft", "awarded"]);
+  const now = Date.now();
   const filtered = allMatches.filter((m) => {
-    const matchesFilter = currentFilter === "all" || m.status === currentFilter;
+    const kickoffTime = m.kickoffAt ? Date.parse(m.kickoffAt) : Number.NaN;
+    const matchesFilter =
+      (currentFilter === "finished" && finishedStatuses.has(m.status)) ||
+      (currentFilter === "live" && liveStatuses.has(m.status)) ||
+      (currentFilter === "upcoming" && upcomingStatuses.has(m.status) && (!Number.isFinite(kickoffTime) || kickoffTime >= now));
     const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
       !q ||
@@ -52,6 +60,7 @@ function renderMatches() {
     if (Number.isNaN(aTime) && Number.isNaN(bTime)) return 0;
     if (Number.isNaN(aTime)) return 1;
     if (Number.isNaN(bTime)) return -1;
+    if (currentFilter === "upcoming") return aTime - bTime;
     return bTime - aTime;
   });
 
@@ -140,7 +149,8 @@ async function bootstrap() {
   initTheme(APP_CONFIG.defaultTheme);
 
   const route = getRouteParams();
-  currentFilter = route.filter;
+  currentFilter = route.filter === "all" ? "finished" : route.filter;
+  if (!["finished", "live", "upcoming"].includes(currentFilter)) currentFilter = "finished";
   searchQuery = route.q;
 
   const searchInput = document.getElementById("matchSearchInput");
