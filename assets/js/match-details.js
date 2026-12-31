@@ -1,6 +1,6 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
-import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=match-details-data";
+import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=sportapi-v1";
 import { fetchMatchDetails } from "./match-detail-service.js";
 import { formatKickoffTime, formatMatchDate, formatScore } from "./utils.js";
 

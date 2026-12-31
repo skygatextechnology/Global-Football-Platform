@@ -1,11 +1,12 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
+import { escapeHtml } from "./utils.js?v=sportapi-v1";
 import {
   buildDecades,
   fetchHistoricalRecords,
   sortHistoricalRecords
-} from "./history-service.js?v=openliga-archive-v1";
+} from "./history-service.js?v=sportapi-v1";
 
 let activeDecade = "";
 let archiveRecords = [];
@@ -92,11 +93,11 @@ function renderArchiveResults() {
           : "Data unavailable";
       return `
         <div class="match-card">
-          <div class="match-status"><strong>${r.match_date}</strong></div>
-          <div class="team home"><span>${r.home_team?.name_en || "Data unavailable"}</span></div>
-          <div class="match-score">${ft}</div>
-          <div class="team away"><span>${r.away_team?.name_en || "Data unavailable"}</span></div>
-          <div class="match-actions"><span style="color:var(--text-secondary);font-size:0.8rem;">${r.competitions?.name_en || ""}</span></div>
+          <div class="match-status"><strong>${escapeHtml(r.match_date)}</strong></div>
+          <div class="team home"><span>${escapeHtml(r.home_team?.name_en || "Data unavailable")}</span></div>
+          <div class="match-score">${escapeHtml(ft)}</div>
+          <div class="team away"><span>${escapeHtml(r.away_team?.name_en || "Data unavailable")}</span></div>
+          <div class="match-actions"><span style="color:var(--text-secondary);font-size:0.8rem;">${escapeHtml(r.competitions?.name_en)}</span></div>
         </div>
       `;
     })

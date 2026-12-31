@@ -213,6 +213,33 @@ async function fetchFootballDataMatches(date) {
   return data;
 }
 
+async function fetchSportApiMatches(date) {
+  const { data } = await dedupedFetch(
+    `sportapi_matches_${date || "recent"}`,
+    async () => {
+      const url = new URL(`${APP_CONFIG.supabaseUrl}/functions/v1/sportapi-feed`);
+      if (date) url.searchParams.set("date", date);
+      const response = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${APP_CONFIG.supabaseAnonKey}`,
+          apikey: APP_CONFIG.supabaseAnonKey
+        }
+      });
+      const payload = await response.json();
+      if (!response.ok || !Array.isArray(payload.matches)) {
+        throw new Error(payload.error || `SportAPI feed HTTP ${response.status}`);
+      }
+      if (payload.warnings?.length) console.warn("SportAPI:", payload.warnings.join("; "));
+      const today = new Date().toISOString().slice(0, 10);
+      return payload.matches.filter((match) =>
+        date ? match.matchDate === date : match.matchDate === today || match.status === "finished"
+      );
+    },
+    APP_CONFIG.providerRefreshIntervalMs
+  );
+  return data;
+}
+
 function normalizeApiFootballStatus(status) {
   const code = String(status || "").toUpperCase();
   if (["FT", "AET", "PEN", "AWD", "WO"].includes(code)) return "finished";
@@ -553,6 +580,14 @@ export async function fetchMatches({ date } = {}) {
       fetch: () => fetchProviderWithCooldown(
         `football-data.org:${date || "recent"}`,
         () => fetchFootballDataMatches(date),
+        APP_CONFIG.providerRefreshIntervalMs
+      )
+    },
+    {
+      name: "SportAPI",
+      fetch: () => fetchProviderWithCooldown(
+        `SportAPI:${date || "recent"}`,
+        () => fetchSportApiMatches(date),
         APP_CONFIG.providerRefreshIntervalMs
       )
     },

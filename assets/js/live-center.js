@@ -5,8 +5,8 @@ import {
   fetchLiveMatches,
   isLiveStatus,
   subscribeToLiveMatchUpdates
-} from "./live-service.js?v=regional-results-window";
-import { formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js";
+} from "./live-service.js?v=sportapi-v1";
+import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=sportapi-v1";
 
 let liveMatches = [];
 let selectedCategory = "all";
@@ -55,7 +55,7 @@ function renderLiveFeed() {
       ([groupTitle, matches]) => `
       <div class="league-group">
         <div class="league-header">
-          <span>${groupTitle}</span>
+          <span>${escapeHtml(groupTitle)}</span>
           <span>${matches.length}</span>
         </div>
         ${matches
@@ -69,19 +69,19 @@ function renderLiveFeed() {
             <div class="match-status">
               ${
                 live
-                  ? `<span class="badge-live">${t("status_live", "LIVE")} ${m.minute || ""}</span>`
-                  : `<span>${m.status.replace("_", " ").toUpperCase()}</span>`
+                  ? `<span class="badge-live">${t("status_live", "LIVE")} ${escapeHtml(m.minute)}</span>`
+                  : `<span>${escapeHtml(m.status.replace("_", " ").toUpperCase())}</span>`
               }
-              <span>${kickoffDate ? `${kickoffDate} · ${kickoffTime}` : kickoffTime}</span>
+              <span>${escapeHtml(kickoffDate ? `${kickoffDate} · ${kickoffTime}` : kickoffTime)}</span>
             </div>
             <div class="team home">
-              <span>${m.home}</span>
-              <span class="team-badge">${m.homeCode}</span>
+              <span>${escapeHtml(m.home)}</span>
+              <span class="team-badge">${escapeHtml(m.homeCode)}</span>
             </div>
-            <div class="match-score">${score}</div>
+            <div class="match-score">${escapeHtml(score)}</div>
             <div class="team away">
-              <span class="team-badge">${m.awayCode}</span>
-              <span>${m.away}</span>
+              <span class="team-badge">${escapeHtml(m.awayCode)}</span>
+              <span>${escapeHtml(m.away)}</span>
             </div>
             <div class="match-actions">
               <a class="btn" href="./pages/match/index.html?id=${encodeURIComponent(m.id)}">${t("btn_details", "Details")}</a>

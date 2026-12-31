@@ -1,9 +1,9 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
-import { fetchMatches } from "./match-service.js?v=regional-results-window";
+import { fetchMatches } from "./match-service.js?v=sportapi-v1";
 import { subscribeToLiveMatchUpdates } from "./live-service.js?v=regional-results-window";
-import { formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js";
+import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=sportapi-v1";
 import { getRouteParams, syncUrlParams } from "./router.js";
 
 let allMatches = [];
@@ -143,7 +143,7 @@ function renderMatches() {
       ([groupTitle, matches]) => `
       <div class="league-group">
         <div class="league-header">
-          <span>${groupTitle}</span>
+          <span>${escapeHtml(groupTitle)}</span>
           <span style="color:var(--text-muted);font-weight:500;">${matches.length}</span>
         </div>
         ${matches
@@ -163,21 +163,21 @@ function renderMatches() {
             <div class="match-status">
               ${
                 m.status === "live"
-                  ? `<span class="badge-live">${t("status_live", "LIVE")} ${m.minute || ""}</span>`
+                  ? `<span class="badge-live">${t("status_live", "LIVE")} ${escapeHtml(m.minute)}</span>`
                   : m.status === "finished"
                   ? `<strong>${t("status_ft", "FT")}</strong>`
                   : `<span>${t("status_ns", "Scheduled")}</span>`
               }
-              <span>${matchDateTime}</span>
+              <span>${escapeHtml(matchDateTime)}</span>
             </div>
             <div class="team home">
-              <span>${m.home}</span>
-              <span class="team-badge">${m.homeCode}</span>
+              <span>${escapeHtml(m.home)}</span>
+              <span class="team-badge">${escapeHtml(m.homeCode)}</span>
             </div>
-            <div class="match-score">${scoreText}</div>
+            <div class="match-score">${escapeHtml(scoreText)}</div>
             <div class="team away">
-              <span class="team-badge">${m.awayCode}</span>
-              <span>${m.away}</span>
+              <span class="team-badge">${escapeHtml(m.awayCode)}</span>
+              <span>${escapeHtml(m.away)}</span>
             </div>
             <div class="match-actions">
               <a class="btn" href="./pages/match/index.html?id=${encodeURIComponent(m.id)}">${t("btn_details", "Details")}</a>
