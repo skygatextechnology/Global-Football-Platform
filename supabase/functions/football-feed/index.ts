@@ -29,9 +29,21 @@ deno.serve(async (request) => {
   const url = new URL(request.url);
   const mode = url.searchParams.get("mode") || "date";
   const date = url.searchParams.get("date") || new Date().toISOString().slice(0, 10);
-  const endpoint = mode === "live"
-    ? "https://v3.football.api-sports.io/fixtures?live=all"
-    : `https://v3.football.api-sports.io/fixtures?date=${encodeURIComponent(date)}`;
+  const today = new Date();
+  const finishedFrom = new Date(today);
+  finishedFrom.setUTCDate(finishedFrom.getUTCDate() - 1);
+  const finishedFromDate = finishedFrom.toISOString().slice(0, 10);
+
+  let endpoint: string;
+  if (mode === "live") {
+    endpoint = "https://v3.football.api-sports.io/fixtures?live=all";
+  } else if (mode === "finished") {
+    endpoint = `https://v3.football.api-sports.io/fixtures?date=${finishedFromDate}`;
+  } else if (mode === "upcoming") {
+    endpoint = `https://v3.football.api-sports.io/fixtures?date=${date}`;
+  } else {
+    endpoint = `https://v3.football.api-sports.io/fixtures?date=${encodeURIComponent(date)}`;
+  }
 
   const response = await fetch(endpoint, {
     headers: { "x-apisports-key": apiKey }

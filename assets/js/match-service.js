@@ -4,6 +4,14 @@ const OPEN_LIGA_DB_URL = "https://api.openligadb.de";
 const SUPABASE_FUNCTIONS_URL = "https://nwxqwsoquzwybtkuyhjz.supabase.co/functions/v1/football-feed";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tManoAIDLFu3WhvgLVRuaw_-An0GZtr";
 
+function normalizeApiFootballStatus(status) {
+  const code = String(status || "").toUpperCase();
+  if (["FT", "AET", "PEN", "AWD", "WO"].includes(code)) return "finished";
+  if (["1H", "HT", "2H", "ET", "BT", "P", "LIVE"].includes(code)) return "live";
+  if (["NS", "TBD", "SCHEDULED"].includes(code)) return "scheduled";
+  return "scheduled";
+}
+
 function normalizeApiFootballMatches(payload) {
   return (payload.response || []).map((item) => ({
     id: `api-football-${item.fixture?.id}`,
@@ -15,7 +23,7 @@ function normalizeApiFootballMatches(payload) {
     awayCode: (item.teams?.away?.name || "AWY").slice(0, 3).toUpperCase(),
     homeScore: item.goals?.home ?? null,
     awayScore: item.goals?.away ?? null,
-    status: item.fixture?.status?.short === "FT" ? "finished" : "scheduled",
+    status: normalizeApiFootballStatus(item.fixture?.status?.short),
     minute: item.fixture?.status?.elapsed ? `${item.fixture.status.elapsed}'` : "",
     kickoffAt: item.fixture?.date || null,
     time: "",
@@ -25,16 +33,23 @@ function normalizeApiFootballMatches(payload) {
 }
 
 async function fetchApiFootballMatches(date) {
-  const query = new URLSearchParams({ mode: "date" });
-  if (date) query.set("date", date);
-  const response = await fetch(`${SUPABASE_FUNCTIONS_URL}?${query}`, {
-    headers: {
-      Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
-      apikey: SUPABASE_PUBLISHABLE_KEY
-    }
-  });
-  if (!response.ok) throw new Error(`API-Football proxy HTTP ${response.status}`);
-  return normalizeApiFootballMatches(await response.json());
+  const modes = date ? [{ mode: "date", date }] : [{ mode: "finished" }, { mode: "upcoming" }];
+  const responses = await Promise.all(modes.map(async ({ mode, date: targetDate }) => {
+    const query = new URLSearchParams({ mode });
+    if (targetDate) query.set("date", targetDate);
+    const response = await fetch(`${SUPABASE_FUNCTIONS_URL}?${query}`, {
+      headers: {
+        Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+        apikey: SUPABASE_PUBLISHABLE_KEY
+      }
+    });
+    if (!response.ok) throw new Error(`API-Football proxy HTTP ${response.status}`);
+    return normalizeApiFootballMatches(await response.json());
+  }));
+  const matches = responses.flat();
+  return matches.filter((match, index, list) =>
+    list.findIndex((candidate) => candidate.id === match.id) === index
+  );
 }
 
 function normalizeOpenLigaMatches(rows) {

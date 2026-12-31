@@ -134,7 +134,7 @@ async function refreshMatches() {
 
   const banner = document.getElementById("demoBanner");
   if (banner) {
-    const isRealSource = ["supabase", "openligadb"].includes(result.source);
+    const isRealSource = ["supabase", "openligadb", "api-football"].includes(result.source);
     banner.style.display = isRealSource ? "none" : "block";
     if (!isRealSource) {
       banner.textContent = "No verified live-source data is currently available.";
