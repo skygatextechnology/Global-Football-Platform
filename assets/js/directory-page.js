@@ -17,12 +17,12 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tManoAIDLFu3WhvgLVRuaw_-An0GZtr
 const UEFA_COUNTRIES = new Set([
   "Albania", "Andorra", "Armenia", "Austria", "Azerbaijan", "Belarus", "Belgium",
   "Bosnia and Herzegovina", "Bulgaria", "Croatia", "Cyprus", "Czech Republic",
-  "Denmark", "England", "Estonia", "Faroe Islands", "Finland", "France", "Georgia",
+  "Czechia", "Denmark", "England", "Estonia", "Faroe Islands", "Finland", "France", "Georgia",
   "Germany", "Gibraltar", "Greece", "Hungary", "Iceland", "Ireland", "Israel",
   "Italy", "Kosovo", "Latvia", "Lithuania", "Luxembourg", "Malta", "Moldova",
-  "Montenegro", "Netherlands", "North Macedonia", "Northern Ireland", "Norway",
+  "Montenegro", "Netherlands", "North Macedonia", "Northern Ireland", "Norway", "Republic of Ireland",
   "Poland", "Portugal", "Romania", "Russia", "San Marino", "Scotland", "Serbia",
-  "Slovakia", "Slovenia", "Spain", "Sweden", "Switzerland", "Turkey", "Ukraine", "Wales"
+  "Slovakia", "Slovenia", "Spain", "Sweden", "Switzerland", "Turkey", "Turkiye", "Türkiye", "Ukraine", "Wales"
 ]);
 const AFC_COUNTRIES = new Set([
   "Australia", "Bahrain", "Bangladesh", "Cambodia", "China", "Hong Kong", "India",
@@ -42,19 +42,37 @@ const CONMEBOL_COUNTRIES = new Set([
 ]);
 const CONCACAF_COUNTRIES = new Set([
   "Canada", "Costa Rica", "El Salvador", "Guatemala", "Honduras", "Jamaica",
-  "Mexico", "Panama", "Trinidad and Tobago", "United States"
+  "Mexico", "Panama", "Trinidad and Tobago", "United States", "USA"
 ]);
 const OFC_COUNTRIES = new Set(["New Zealand", "Fiji", "Papua New Guinea", "Solomon Islands"]);
 
-const COUNTRY_CONFEDERATION = (country) => {
-  if (UEFA_COUNTRIES.has(country)) return "UEFA";
-  if (AFC_COUNTRIES.has(country)) return "AFC";
-  if (CAF_COUNTRIES.has(country)) return "CAF";
-  if (CONMEBOL_COUNTRIES.has(country)) return "CONMEBOL";
-  if (CONCACAF_COUNTRIES.has(country)) return "CONCACAF";
-  if (OFC_COUNTRIES.has(country)) return "OFC";
-  return "Other";
-};
+const COUNTRY_CONFEDERATIONS = [
+  ["UEFA", UEFA_COUNTRIES],
+  ["AFC", AFC_COUNTRIES],
+  ["CAF", CAF_COUNTRIES],
+  ["CONMEBOL", CONMEBOL_COUNTRIES],
+  ["CONCACAF", CONCACAF_COUNTRIES],
+  ["OFC", OFC_COUNTRIES]
+].map(([code, names]) => [code, new Set([...names].map((name) => name.toLowerCase()))]);
+
+export function groupCountriesByConfederation(names) {
+  const sections = [
+    ...CONFEDERATIONS.map((confederation) => ({ ...confederation, names: [] })),
+    { code: "OTHER", region: "Other / international areas", names: [] }
+  ];
+  const unique = new Map();
+  for (const name of names) {
+    if (typeof name !== "string" || !name.trim()) continue;
+    const trimmed = name.trim();
+    const key = trimmed.toLowerCase();
+    if (!unique.has(key)) unique.set(key, trimmed);
+  }
+  for (const [key, name] of [...unique].sort((a, b) => a[1].localeCompare(b[1]))) {
+    const code = COUNTRY_CONFEDERATIONS.find(([, countries]) => countries.has(key))?.[0] || "OTHER";
+    sections.find((section) => section.code === code).names.push(name);
+  }
+  return sections;
+}
 
 async function fetchApiFootball(mode) {
   const response = await fetch(`${SUPABASE_FUNCTIONS_URL}?mode=${mode}`, {
@@ -88,28 +106,54 @@ async function fetchSportApiLeagues() {
   return payload;
 }
 
+export async function fetchCountryDirectory() {
+  try {
+    const rows = await fetchApiFootball("countries");
+    const names = rows.map((row) => row.name).filter((name) => typeof name === "string" && name.trim());
+    if (!names.length) throw new Error("API-Football returned no countries");
+    return {
+      names,
+      note: "Data provided by API-Football."
+    };
+  } catch (apiError) {
+    try {
+      const result = await fetchSportApiLeagues();
+      const names = result.leagues.map((league) => league.country).filter((name) => typeof name === "string" && name.trim());
+      if (!names.length) throw new Error("SportAPI returned no countries or areas");
+      return {
+        names,
+        note: `Countries and areas represented in the SportAPI competition directory; coverage may be incomplete. API-Football unavailable: ${apiError.message}.${result.warning ? ` ${result.warning}` : ""}`
+      };
+    } catch (sportApiError) {
+      throw new Error(`SportAPI: ${sportApiError.message}; API-Football: ${apiError.message}`);
+    }
+  }
+}
+
 async function renderCountries() {
   const container = document.getElementById("countriesList");
   if (!container) return;
 
-  let rows = [];
+  let directory;
   try {
-    rows = await fetchApiFootball("countries");
+    directory = await fetchCountryDirectory();
   } catch (error) {
     container.innerHTML = `<div class="panel" style="color:var(--text-secondary);"></div>`;
     container.firstElementChild.textContent = `Countries unavailable: ${error.message}`;
     return;
   }
 
-  container.innerHTML = CONFEDERATIONS.map(
-    (c) => `
-    <section class="panel" style="margin-bottom:14px;">
-      <h2 class="panel-title">${c.region} — ${c.code}</h2>
-      <p style="color:var(--text-secondary);font-size:0.85rem;">
-        ${rows.filter((row) => COUNTRY_CONFEDERATION(row.name) === c.code).length} API-Football countries
-      </p>
-    </section>`
-  ).join("");
+  const sections = groupCountriesByConfederation(directory.names)
+    .filter((section) => section.code !== "OTHER" || section.names.length);
+  container.innerHTML = `<p style="color:var(--text-secondary);margin-bottom:14px;">${escapeHtml(directory.note)}</p>` +
+    sections.map((section) => `
+      <section class="panel" style="margin-bottom:14px;">
+        <h2 class="panel-title">${escapeHtml(section.region)}${section.code === "OTHER" ? "" : ` — ${section.code}`}</h2>
+        ${section.names.length ? `<ul style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;list-style:none;padding:0;margin:0;">
+          ${section.names.map((name) => `<li>${escapeHtml(name)}</li>`).join("")}
+        </ul>` : `<p style="color:var(--text-secondary);">No countries listed by this source.</p>`}
+      </section>`
+    ).join("");
 }
 
 async function renderLeagues() {
@@ -159,7 +203,9 @@ async function renderLeagues() {
     ).join("");
 }
 
-initTheme(APP_CONFIG.defaultTheme);
-document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
-renderCountries();
-renderLeagues();
+if (typeof document !== "undefined") {
+  initTheme(APP_CONFIG.defaultTheme);
+  document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
+  renderCountries();
+  renderLeagues();
+}
