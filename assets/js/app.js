@@ -1,7 +1,7 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
-import { fetchMatches } from "./match-service.js";
+import { fetchMatches } from "./match-service.js?v=source-merge-fix";
 import { subscribeToLiveMatchUpdates } from "./live-service.js";
 import { formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js";
 import { getRouteParams, syncUrlParams } from "./router.js";
@@ -97,9 +97,6 @@ function renderMatches() {
   const container = document.getElementById("matchesContainer");
   if (!container) return;
 
-  const historySection = document.getElementById("history");
-  if (historySection) historySection.hidden = selectedConfederation !== "all" || Boolean(selectedCountry);
-
   const lang = document.documentElement.getAttribute("lang") || "en";
   const liveStatuses = new Set(["live", "first_half", "halftime", "second_half", "extra_time", "penalty_shootout"]);
   const upcomingStatuses = new Set(["scheduled", "not_started", "upcoming", "timed"]);
@@ -192,17 +189,6 @@ function renderMatches() {
     .join("");
 }
 
-function renderDecades() {
-  const grid = document.getElementById("decadeGrid");
-  if (!grid) return;
-  const currentYear = new Date().getFullYear();
-  const decades = [];
-  for (let y = APP_CONFIG.historyStartYear; y <= currentYear; y += 10) {
-    decades.push(`${y}–${Math.min(y + 9, currentYear)}`);
-  }
-  grid.innerHTML = decades.map((d) => `<div class="decade-card">${d}</div>`).join("");
-}
-
 async function refreshMatches() {
   if (refreshInProgress) return;
   refreshInProgress = true;
@@ -246,7 +232,6 @@ async function bootstrap() {
 
   await loadLanguage(initialLang);
   renderCurrentDate();
-  renderDecades();
   await refreshMatches();
 
   unsubscribeRealtime = await subscribeToLiveMatchUpdates(() => {

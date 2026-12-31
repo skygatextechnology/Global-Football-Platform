@@ -91,13 +91,6 @@
 
         <div id="matchesContainer"></div>
 
-        <section class="history-banner" id="history">
-          <h2 data-i18n="history_title">Historical Football Archive (1960–Present)</h2>
-          <p style="color:#94a3b8;font-size:0.9rem;margin-top:4px;" data-i18n="history_subtitle">
-            Browse verified seasons, clubs, and competitions decade by decade.
-          </p>
-          <div class="decade-grid" id="decadeGrid"></div>
-        </section>
       </section>
 
       <aside class="panel" id="leagues">
@@ -137,14 +130,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./assets/js/app.js?v=current-year-decade"></script>
-  <script type="module">
-    document.getElementById("decadeGrid")?.addEventListener("click", (e) => {
-      const card = e.target.closest(".decade-card");
-      if (!card) return;
-      const decade = encodeURIComponent(card.textContent.trim());
-      window.location.href = `./history.html?decade=${decade}`;
-    });
-  </script>
+  <script type="module" src="./assets/js/app.js?v=source-merge-fix"></script>
 </body>
 </html>

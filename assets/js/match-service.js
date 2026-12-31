@@ -1,3 +1,4 @@
+import { APP_CONFIG } from "./config.js";
 import { getSupabaseClient } from "./supabase-client.js";
 import { dedupedFetch } from "./cache-service.js";
 import { fetchOpenFootballHistoryYear } from "./history-service.js";
