@@ -126,9 +126,15 @@ function renderMatches() {
   });
 
   if (filtered.length === 0) {
-    container.innerHTML = `<div class="panel" style="text-align:center;color:var(--text-secondary);">No matches found.</div>`;
+    const historySection = document.getElementById("history");
+    const isEmptyRegion = selectedConfederation !== "all";
+    if (historySection) historySection.hidden = isEmptyRegion;
+    container.innerHTML = `<div class="panel" style="text-align:center;color:var(--text-secondary);">${isEmptyRegion ? "No data available." : "No matches found."}</div>`;
     return;
   }
+
+  const historySection = document.getElementById("history");
+  if (historySection) historySection.hidden = false;
 
   const grouped = groupMatchesByCompetition(filtered);
 
