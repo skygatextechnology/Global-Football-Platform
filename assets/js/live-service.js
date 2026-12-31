@@ -3,6 +3,32 @@ import { getSupabaseClient } from "./supabase-client.js";
 import { dedupedFetch } from "./cache-service.js";
 import { DEMO_MATCHES } from "./match-service.js";
 
+const SUPABASE_FUNCTIONS_URL = "https://nwxqwsoquzwybtkuyhjz.supabase.co/functions/v1/football-feed";
+
+async function fetchApiFootballLiveMatches() {
+  const response = await fetch(`${SUPABASE_FUNCTIONS_URL}?mode=live`);
+  if (!response.ok) throw new Error(`API-Football proxy HTTP ${response.status}`);
+  const payload = await response.json();
+  return (payload.response || []).map((item) => ({
+    id: `api-football-${item.fixture?.id}`,
+    country: item.league?.country || "International",
+    competition: item.league?.name || "Competition",
+    category: item.league?.type || "domestic_league",
+    home: item.teams?.home?.name || "TBD",
+    away: item.teams?.away?.name || "TBD",
+    homeCode: (item.teams?.home?.name || "HOM").slice(0, 3).toUpperCase(),
+    awayCode: (item.teams?.away?.name || "AWY").slice(0, 3).toUpperCase(),
+    homeScore: item.goals?.home ?? null,
+    awayScore: item.goals?.away ?? null,
+    status: normalizeMatchStatus(item.fixture?.status?.short),
+    minute: item.fixture?.status?.elapsed ? `${item.fixture.status.elapsed}'` : "",
+    kickoffAt: item.fixture?.date || null,
+    time: "",
+    isDemo: false,
+    source: "api-football"
+  }));
+}
+
 async function fetchOpenLigaLiveMatches() {
   const season = new Date().getUTCFullYear();
   const response = await fetch(`https://api.openligadb.de/getmatchdata/bl1/${season}`);
@@ -99,6 +125,13 @@ export async function fetchLiveMatches({ ttlMs = APP_CONFIG.liveRefreshIntervalM
   return dedupedFetch(
     "live_matches_feed",
     async () => {
+      try {
+        const apiFootballMatches = await fetchApiFootballLiveMatches();
+        if (apiFootballMatches.length > 0) return apiFootballMatches;
+      } catch (error) {
+        console.warn("API-Football live feed unavailable:", error.message);
+      }
+
       try {
         const openLigaMatches = await fetchOpenLigaLiveMatches();
         if (openLigaMatches.length > 0) return openLigaMatches;
