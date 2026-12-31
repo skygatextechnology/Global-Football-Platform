@@ -6,11 +6,12 @@ import {
   buildDecades,
   fetchHistoricalRecords,
   sortHistoricalRecords
-} from "./history-service.js?v=sportapi-v1";
+} from "./history-service.js?v=history-filters-v2";
 
 let activeDecade = "";
 let archiveRecords = [];
 let currentPage = 1;
+let latestRequest = 0;
 const RESULTS_PER_PAGE = 100;
 
 function renderDecadeButtons() {
@@ -18,10 +19,21 @@ function renderDecadeButtons() {
   if (!container) return;
 
   const decades = buildDecades(APP_CONFIG.historyStartYear);
+  const selected = decades.find((decade) => decade.label === activeDecade);
+  const yearFilter = document.getElementById("yearFilter");
+  if (selected && yearFilter) {
+    yearFilter.min = String(selected.start);
+    yearFilter.max = String(selected.end);
+    yearFilter.placeholder = `Year (${selected.start}–${selected.end})`;
+  }
+  const hint = document.getElementById("archiveFilterHint");
+  if (hint && selected) {
+    hint.textContent = `All fields are optional. Search within ${selected.label}; combine fields to narrow the results. Coverage varies by competition and year. An API-Football lookup also requires a year and competition.`;
+  }
   container.innerHTML = decades
     .map(
       (d) => `
-      <button class="btn ${activeDecade === d.label ? "btn-primary" : ""}" data-decade="${d.label}" type="button">
+      <button class="btn ${activeDecade === d.label ? "btn-primary" : ""}" data-decade="${d.label}" aria-pressed="${activeDecade === d.label}" type="button">
         ${d.label}
       </button>`
     )
@@ -29,46 +41,38 @@ function renderDecadeButtons() {
 
   container.querySelectorAll("[data-decade]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      activeDecade = btn.getAttribute("data-decade");
-      const yearFilter = document.getElementById("yearFilter");
-      if (yearFilter) yearFilter.value = "";
+      const selectedDecade = btn.getAttribute("data-decade");
+      if (selectedDecade !== activeDecade && yearFilter) yearFilter.value = "";
+      if (selectedDecade === activeDecade && yearFilter && !yearFilter.reportValidity()) return;
+      activeDecade = selectedDecade;
       renderDecadeButtons();
       loadArchive();
     });
   });
 }
 
-function applyArchiveFilters() {
-  const year = Number(document.getElementById("yearFilter")?.value);
-  const currentYear = new Date().getFullYear();
-  if (Number.isInteger(year) && year >= APP_CONFIG.historyStartYear && year <= currentYear) {
-    const decadeStart = Math.floor(year / 10) * 10;
-    activeDecade = `${decadeStart}–${Math.min(decadeStart + 9, currentYear)}`;
-    renderDecadeButtons();
-  }
-  return loadArchive();
-}
-
 async function loadArchive() {
+  const request = ++latestRequest;
   const year = document.getElementById("yearFilter")?.value || "";
-  const country = document.getElementById("countryFilter")?.value || "";
-  const competition = document.getElementById("competitionFilter")?.value || "";
-  const team = document.getElementById("teamFilter")?.value || "";
-
-  const result = await fetchHistoricalRecords({
-    decade: activeDecade,
-    year,
-    country,
-    competition,
-    team
-  });
-  archiveRecords = sortHistoricalRecords(result.records || []);
-  currentPage = 1;
-
+  const country = document.getElementById("countryFilter")?.value.trim() || "";
+  const competition = document.getElementById("competitionFilter")?.value.trim() || "";
+  const team = document.getElementById("teamFilter")?.value.trim() || "";
   const noteEl = document.getElementById("coverageNote");
-  if (noteEl) noteEl.textContent = result.coverageNote;
-
-  renderArchiveResults();
+  const listEl = document.getElementById("archiveResults");
+  if (noteEl) noteEl.textContent = "Loading historical results...";
+  if (listEl) listEl.textContent = "";
+  try {
+    const result = await fetchHistoricalRecords({ decade: activeDecade, year, country, competition, team });
+    if (request !== latestRequest) return;
+    archiveRecords = sortHistoricalRecords(result.records);
+    currentPage = 1;
+    if (noteEl) noteEl.textContent = result.coverageNote;
+    renderArchiveResults();
+  } catch (error) {
+    console.error("Unable to load historical results:", error);
+    if (request !== latestRequest) return;
+    if (noteEl) noteEl.textContent = "Historical results could not be loaded. Please try again.";
+  }
 }
 
 function renderArchiveResults() {
@@ -128,19 +132,13 @@ function renderArchiveResults() {
 
 async function bootstrap() {
   initTheme(APP_CONFIG.defaultTheme);
-  const yearFilter = document.getElementById("yearFilter");
-  if (yearFilter) yearFilter.max = String(new Date().getFullYear());
-
   const langSelect = document.getElementById("languageSelect");
   const lang = getSavedLanguage(APP_CONFIG.defaultLanguage);
   if (langSelect) langSelect.value = lang;
-  await loadLanguage(lang, { version: "navigation-v1" });
-
   const params = new URLSearchParams(window.location.search);
-  activeDecade = params.get("decade") || "1960–1969";
-
+  const decades = buildDecades(APP_CONFIG.historyStartYear);
+  activeDecade = decades.find((decade) => decade.label === params.get("decade"))?.label || decades[0].label;
   renderDecadeButtons();
-  await loadArchive();
 
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
   langSelect?.addEventListener("change", async (e) => {
@@ -148,8 +146,9 @@ async function bootstrap() {
   });
   document.getElementById("archiveFilters")?.addEventListener("submit", (event) => {
     event.preventDefault();
-    applyArchiveFilters();
+    loadArchive();
   });
+  await Promise.all([loadLanguage(lang, { version: "navigation-v1" }), loadArchive()]);
 }
 
 bootstrap();

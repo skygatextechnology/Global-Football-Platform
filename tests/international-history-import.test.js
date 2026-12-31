@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { parseTournamentFile } from "../scripts/import-international-history.js";
 import {
   filterCompletedHistoryRecords,
+  fetchSupabaseHistoryMatches,
   getHistoryDateRange,
   mapApiFootballHistoryRow,
   sortHistoricalRecords
@@ -131,10 +132,73 @@ test("keeps only finished matches inside the selected decade and current year", 
   );
   assert.equal(getHistoryDateRange({
     decade: `${decadeStart}–${currentYear}`,
-    year: String(currentYear - 2)
-  }).startYear, currentYear - 2);
+    year: String(decadeStart)
+  }).startYear, decadeStart);
   assert.equal(getHistoryDateRange({
     decade: `${decadeStart}–${currentYear}`,
     year: String(currentYear + 1)
   }), null);
+});
+
+test("history filters work separately or together within the chosen decade", () => {
+  const records = [
+    { match_date: "1962-06-17", status: "finished",
+      competitions: { name_en: "World Cup", countries: { name_en: "Chile" } },
+      home_team: { name_en: "Brazil" }, away_team: { name_en: "Czechoslovakia" } },
+    { match_date: "1966-07-30", status: "finished",
+      competitions: { name_en: "World Cup", countries: { name_en: "England" } },
+      home_team: { name_en: "England" }, away_team: { name_en: "West Germany" } },
+    { match_date: "1970-06-21", status: "finished",
+      competitions: { name_en: "World Cup", countries: { name_en: "Mexico" } },
+      home_team: { name_en: "Brazil" }, away_team: { name_en: "Italy" } }
+  ];
+  const decade = getHistoryDateRange({ decade: "1960–1969" });
+  const year = getHistoryDateRange({ decade: "1960–1969", year: "1962" });
+  assert.deepEqual(filterCompletedHistoryRecords(records, decade), records.slice(0, 2));
+  assert.deepEqual(filterCompletedHistoryRecords(records, year), [records[0]]);
+  assert.deepEqual(filterCompletedHistoryRecords(records, decade, { country: " england " }), [records[1]]);
+  assert.deepEqual(filterCompletedHistoryRecords(records, decade, { team: " gErMaNy " }), [records[1]]);
+  assert.deepEqual(filterCompletedHistoryRecords(records, decade, { competition: "world cup", country: "chile", team: "BRAZIL" }), [records[0]]);
+  assert.deepEqual(filterCompletedHistoryRecords(records, year, { team: "England" }), []);
+  assert.equal(getHistoryDateRange({ decade: "1960–1969", year: "1970" }), null);
+});
+
+test("Supabase history scans beyond the first page before filtering", async () => {
+  const rows = Array.from({ length: 1001 }, (_, index) => ({
+    match_date: "2001-06-01", status: "finished",
+    home_team: { name_en: index === 1000 ? "Target Club" : "Other Club" }
+  }));
+  const ranges = [];
+  const query = {
+    select() { return this; }, eq() { return this; }, order() { return this; },
+    gte() { return this; }, lte() { return this; },
+    async range(start, end) {
+      ranges.push([start, end]);
+      return { data: rows.slice(start, end + 1), error: null };
+    }
+  };
+  const client = { from() { return query; } };
+  const dateRange = getHistoryDateRange({ decade: "2000–2009" });
+  const result = await fetchSupabaseHistoryMatches(client, dateRange);
+  assert.equal(result.error, null);
+  assert.equal(result.truncated, false);
+  assert.equal(ranges.length, 2);
+  assert.deepEqual(filterCompletedHistoryRecords(result.records, dateRange, { team: "target" }), [rows[1000]]);
+});
+
+test("Supabase history reports result limits and query failures", async () => {
+  const query = {
+    select() { return this; }, eq() { return this; }, order() { return this; },
+    gte() { return this; }, lte() { return this; },
+    async range() { return { data: Array(1000).fill({ status: "finished" }), error: null }; }
+  };
+  const client = { from() { return query; } };
+  const dateRange = getHistoryDateRange({ decade: "2000–2009" });
+  const capped = await fetchSupabaseHistoryMatches(client, dateRange);
+  assert.equal(capped.truncated, true);
+  assert.equal(capped.records.length, 5000);
+  query.range = async () => { throw new Error("Network unavailable"); };
+  const failed = await fetchSupabaseHistoryMatches(client, dateRange);
+  assert.equal(failed.error.message, "Network unavailable");
+  assert.deepEqual(failed.records, []);
 });
