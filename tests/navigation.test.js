@@ -34,3 +34,10 @@ test("region filters are keyboard-operable buttons with an initial selection", a
   assert.match(items[0], /data-confederation="all" aria-pressed="true"/);
   assert.ok(items.slice(1).every((item) => item.includes('aria-pressed="false"')));
 });
+
+test("match details provides a return link to the dashboard", async () => {
+  const html = await readFile(new URL("../pages/match/index.html", import.meta.url), "utf8");
+  const main = html.match(/<main\b[\s\S]*?<\/main>/)?.[0];
+  assert.ok(main);
+  assert.match(main, /<a\b[^>]*href="\.\.\/\.\.\/matches\.html"[^>]*>[^<]*Back to dashboard<\/a>/);
+});
