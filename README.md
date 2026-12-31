@@ -3,6 +3,7 @@
 The welcome page is at `index.html`; its **Enter website** button opens the match feed at `matches.html`. Existing home links containing match search or filter parameters continue to open the match feed.
 The header's **Home** link returns to the welcome page; **Dashboard** opens the match feed. The dashboard also links to the Live Center.
 On phones and tablets, swipe the dashboard's country and confederation filters horizontally to see all regions.
+After scrolling more than two screen heights, use the arrow button to return to the top of any page.
 
 Worldwide football live scores, daily fixtures, standings, and historical archive (1960–present) built with HTML5, CSS3, Vanilla ES6+ JavaScript, Supabase PostgreSQL, and Cloudflare Pages.
 
