@@ -5,7 +5,7 @@ import {
   buildDecades,
   fetchHistoricalRecords,
   sortHistoricalRecords
-} from "./history-service.js?v=history-newest-first";
+} from "./history-service.js?v=history-finished-current-range";
 
 let activeDecade = "";
 

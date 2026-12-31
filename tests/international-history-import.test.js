@@ -4,7 +4,11 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseTournamentFile } from "../scripts/import-international-history.js";
-import { sortHistoricalRecords } from "../assets/js/history-service.js";
+import {
+  filterCompletedHistoryRecords,
+  getHistoryDateRange,
+  sortHistoricalRecords
+} from "../assets/js/history-service.js";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -77,4 +81,22 @@ test("sorts history records newest to oldest without mutating the input", () => 
 
   assert.deepEqual(sortHistoricalRecords(records), [newest, oldest]);
   assert.deepEqual(records, [oldest, newest]);
+});
+
+test("keeps only finished matches inside the selected decade and current year", () => {
+  const currentYear = new Date().getFullYear();
+  const decadeStart = Math.floor(currentYear / 10) * 10;
+  const dateRange = getHistoryDateRange({ decade: `${decadeStart}–${currentYear + 9}` });
+  const records = [
+    { match_date: `${currentYear}-12-20`, status: "finished" },
+    { match_date: `${currentYear}-12-21`, status: "scheduled" },
+    { match_date: `${currentYear + 1}-01-01`, status: "finished" }
+  ];
+
+  assert.equal(dateRange.endYear, currentYear);
+  assert.deepEqual(filterCompletedHistoryRecords(records, dateRange), [records[0]]);
+  assert.equal(getHistoryDateRange({
+    decade: `${decadeStart}–${currentYear}`,
+    year: String(currentYear + 1)
+  }), null);
 });
