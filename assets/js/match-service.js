@@ -2,6 +2,7 @@ import { getSupabaseClient } from "./supabase-client.js";
 
 const OPEN_LIGA_DB_URL = "https://api.openligadb.de";
 const SUPABASE_FUNCTIONS_URL = "https://nwxqwsoquzwybtkuyhjz.supabase.co/functions/v1/football-feed";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tManoAIDLFu3WhvgLVRuaw_-An0GZtr";
 
 function normalizeApiFootballMatches(payload) {
   return (payload.response || []).map((item) => ({
@@ -26,7 +27,12 @@ function normalizeApiFootballMatches(payload) {
 async function fetchApiFootballMatches(date) {
   const query = new URLSearchParams({ mode: "date" });
   if (date) query.set("date", date);
-  const response = await fetch(`${SUPABASE_FUNCTIONS_URL}?${query}`);
+  const response = await fetch(`${SUPABASE_FUNCTIONS_URL}?${query}`, {
+    headers: {
+      Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+      apikey: SUPABASE_PUBLISHABLE_KEY
+    }
+  });
   if (!response.ok) throw new Error(`API-Football proxy HTTP ${response.status}`);
   return normalizeApiFootballMatches(await response.json());
 }

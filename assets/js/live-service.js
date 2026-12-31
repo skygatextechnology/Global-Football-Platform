@@ -4,9 +4,15 @@ import { dedupedFetch } from "./cache-service.js";
 import { DEMO_MATCHES } from "./match-service.js";
 
 const SUPABASE_FUNCTIONS_URL = "https://nwxqwsoquzwybtkuyhjz.supabase.co/functions/v1/football-feed";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tManoAIDLFu3WhvgLVRuaw_-An0GZtr";
 
 async function fetchApiFootballLiveMatches() {
-  const response = await fetch(`${SUPABASE_FUNCTIONS_URL}?mode=live`);
+  const response = await fetch(`${SUPABASE_FUNCTIONS_URL}?mode=live`, {
+    headers: {
+      Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+      apikey: SUPABASE_PUBLISHABLE_KEY
+    }
+  });
   if (!response.ok) throw new Error(`API-Football proxy HTTP ${response.status}`);
   const payload = await response.json();
   return (payload.response || []).map((item) => ({
