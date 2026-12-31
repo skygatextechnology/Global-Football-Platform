@@ -3,10 +3,67 @@ import assert from "node:assert/strict";
 import {
   filterEspnHistory,
   getEspnHistoryWindow,
+  getUpcomingWindow,
+  isUpcomingMatch,
+  fetchUpcomingMatches,
   mergeMatchSources,
   normalizeEspnMatches,
   normalizeFootballDataMatches
 } from "../assets/js/match-service.js";
+
+test("upcoming matches are limited to the next seven days across a year boundary", () => {
+  const window = getUpcomingWindow(new Date("2026-12-30T12:30:00Z"));
+  assert.deepEqual(window.months, ["2026-12", "2027-01"]);
+  const match = (kickoffAt, status = "scheduled") => ({ kickoffAt, status });
+  assert.equal(isUpcomingMatch(match("2026-12-30T12:29:59Z"), window), false);
+  assert.equal(isUpcomingMatch(match("2026-12-30T12:30:00Z"), window), true);
+  assert.equal(isUpcomingMatch(match("2027-01-06T12:29:59Z", "timed"), window), true);
+  assert.equal(isUpcomingMatch(match("2027-01-06T12:30:00Z"), window), false);
+  assert.equal(isUpcomingMatch(match("2027-01-01T10:00:00Z", "finished"), window), false);
+  assert.equal(isUpcomingMatch(match(null), window), false);
+  assert.equal(isUpcomingMatch(match("invalid"), window), false);
+  assert.deepEqual(getUpcomingWindow(new Date("2026-12-25T00:00:00Z")).months, ["2026-12"]);
+});
+
+test("loads future fixtures across months and reports partial provider failures", async () => {
+  const originalFetch = globalThis.fetch;
+  const dates = new Set();
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    if (url.hostname === "api.openligadb.de") {
+      return { ok: true, json: async () => [{
+        matchID: 901, matchDateTimeUTC: "2041-01-02T12:00:00Z", matchIsFinished: false,
+        team1: { teamName: "German Home" }, team2: { teamName: "German Away" }, leagueName: "Bundesliga"
+      }] };
+    }
+    const date = url.searchParams.get("dates");
+    dates.add(date);
+    if (url.pathname.includes("/soccer/eng.2/")) return { ok: false, status: 503 };
+    const events = url.pathname.includes("/soccer/eng.1/") ? [{
+      id: date,
+      date: date === "204012" ? "2040-12-31T12:00:00Z" : "2041-01-03T12:00:00Z",
+      competitions: [{
+        competitors: [
+          { homeAway: "home", team: { displayName: "Home" } },
+          { homeAway: "away", team: { displayName: "Away" } }
+        ],
+        status: { type: { state: "pre" } }
+      }]
+    }] : [];
+    return { ok: true, json: async () => ({ leagues: [{ name: "Premier League" }], events }) };
+  };
+  try {
+    const result = await fetchUpcomingMatches(new Date("2040-12-30T00:00:00Z"));
+    assert.deepEqual([...dates].sort(), ["204012", "204101"]);
+    assert.deepEqual(result.matches.map((match) => match.kickoffAt).sort(), [
+      "2040-12-31T12:00:00Z", "2041-01-02T12:00:00Z", "2041-01-03T12:00:00Z"
+    ]);
+    assert.equal(result.available, true);
+    assert.equal(result.errors.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 
 test("ESPN historical results cover ten UTC calendar days across a year boundary", () => {
   const window = getEspnHistoryWindow(new Date("2027-01-03T08:00:00Z"));

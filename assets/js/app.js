@@ -1,7 +1,7 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
-import { fetchMatches } from "./match-service.js?v=dashboard-images-v1";
+import { fetchMatches, fetchUpcomingMatches, getUpcomingWindow, isUpcomingMatch, mergeMatchSources } from "./match-service.js?v=upcoming-week-v1";
 import { subscribeToLiveMatchUpdates } from "./live-service.js?v=regional-results-window";
 import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=sportapi-v1";
 import { getRouteParams, syncUrlParams } from "./router.js";
@@ -17,11 +17,17 @@ let lastUpdatedAt = null;
 let unsubscribeRealtime = null;
 let refreshTimer = null;
 let refreshInProgress = false;
+let hasVerifiedMatches = false;
 let standingsTimer = null;
 let standingsResult = null;
 let standingsFailed = false;
 let standingsRefreshInProgress = false;
 let badgeDirectory = null;
+let upcomingMatches = [];
+let upcomingLoading = false;
+let upcomingAvailable = null;
+let upcomingHasErrors = false;
+let nextUpcomingRefresh = 0;
 
 function renderTeamBadge(name, code, country, competition, logo) {
   const url = getTeamImageUrl(badgeDirectory, { name, country, competition, logo });
@@ -117,24 +123,49 @@ function renderSyncStatus() {
   el.textContent = `Updated ${utcTime} UTC`;
 }
 
+function renderSourceBanner() {
+  const banner = document.getElementById("demoBanner");
+  if (!banner) return;
+  const hasUpcoming = currentFilter === "upcoming" && upcomingMatches.length > 0;
+  banner.style.display = hasVerifiedMatches || hasUpcoming ? "none" : "block";
+  if (!hasVerifiedMatches && !hasUpcoming) {
+    banner.textContent = t("demo_notice", "No verified live-source data is currently available.");
+  }
+}
+
+function renderUpcomingNotice() {
+  const notice = document.getElementById("upcomingNotice");
+  if (!notice) return;
+  notice.hidden = currentFilter !== "upcoming";
+  if (notice.hidden) return;
+  const range = t("upcoming_range", "Next 7 days from now. Coverage varies by competition.");
+  const status = upcomingLoading
+    ? t("upcoming_loading", "Loading additional fixtures...")
+    : upcomingAvailable === false
+      ? t("upcoming_unavailable", "Additional fixture sources are unavailable or delayed.")
+      : upcomingHasErrors
+        ? t("upcoming_partial", "Some fixture sources are unavailable or delayed.")
+        : "";
+  notice.textContent = [range, status].filter(Boolean).join(" ");
+}
+
 function renderMatches() {
   const container = document.getElementById("matchesContainer");
   if (!container) return;
 
   const lang = document.documentElement.getAttribute("lang") || "en";
   const liveStatuses = new Set(["live", "first_half", "halftime", "second_half", "extra_time", "penalty_shootout"]);
-  const upcomingStatuses = new Set(["scheduled", "not_started", "upcoming", "timed"]);
   const finishedStatuses = new Set(["finished", "ft", "awarded"]);
-  const now = Date.now();
-  const filtered = allMatches.filter((m) => {
-    const kickoffTime = m.kickoffAt ? Date.parse(m.kickoffAt) : Number.NaN;
+  const window = getUpcomingWindow();
+  const matches = currentFilter === "upcoming" ? mergeMatchSources(allMatches, upcomingMatches) : allMatches;
+  const filtered = matches.filter((m) => {
     const locationMatch = selectedCountry
       ? m.country === selectedCountry
       : selectedConfederation === "all" || getMatchConfederation(m) === selectedConfederation;
     const matchesFilter =
       (currentFilter === "finished" && finishedStatuses.has(m.status)) ||
       (currentFilter === "live" && liveStatuses.has(m.status)) ||
-      (currentFilter === "upcoming" && upcomingStatuses.has(m.status) && (!Number.isFinite(kickoffTime) || kickoffTime >= now));
+      (currentFilter === "upcoming" && isUpcomingMatch(m, window));
     const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
       !q ||
@@ -155,7 +186,10 @@ function renderMatches() {
 
   if (filtered.length === 0) {
     const isEmptyRegion = selectedConfederation !== "all" || Boolean(selectedCountry);
-    container.innerHTML = `<div class="panel" style="text-align:center;color:var(--text-secondary);">${isEmptyRegion ? "No data available." : "No matches found."}</div>`;
+    const message = currentFilter === "upcoming" && upcomingLoading
+      ? t("upcoming_loading", "Loading additional fixtures...")
+      : isEmptyRegion ? "No data available." : "No matches found.";
+    container.innerHTML = `<div class="panel" style="text-align:center;color:var(--text-secondary);">${escapeHtml(message)}</div>`;
     return;
   }
 
@@ -213,6 +247,29 @@ function renderMatches() {
     .join("");
 }
 
+async function refreshUpcomingMatches() {
+  if (upcomingLoading || Date.now() < nextUpcomingRefresh) return;
+  upcomingLoading = true;
+  renderUpcomingNotice();
+  if (currentFilter === "upcoming") renderMatches();
+  try {
+    const result = await fetchUpcomingMatches();
+    upcomingMatches = result.matches;
+    upcomingAvailable = result.available;
+    upcomingHasErrors = result.errors.length > 0;
+    nextUpcomingRefresh = Date.now() + (result.errors.length ? 60 * 1000 : 5 * 60 * 1000);
+  } catch (error) {
+    console.error("Unable to load upcoming fixtures:", error);
+    upcomingAvailable = false;
+    nextUpcomingRefresh = Date.now() + 60 * 1000;
+  } finally {
+    upcomingLoading = false;
+    renderSourceBanner();
+    renderUpcomingNotice();
+    if (currentFilter === "upcoming") renderMatches();
+  }
+}
+
 async function refreshMatches() {
   if (refreshInProgress) return;
   refreshInProgress = true;
@@ -221,17 +278,11 @@ async function refreshMatches() {
     allMatches = result.matches;
     lastUpdatedAt = result.lastUpdated;
 
-    const banner = document.getElementById("demoBanner");
-    if (banner) {
-      const isRealSource = result.source !== "demo" && result.source !== "demo-fallback";
-      banner.style.display = isRealSource ? "none" : "block";
-      if (!isRealSource) {
-        banner.textContent = "No verified live-source data is currently available.";
-      }
-    }
-
+    hasVerifiedMatches = result.source !== "demo" && result.source !== "demo-fallback";
+    renderSourceBanner();
     renderSyncStatus();
     renderMatches();
+    if (currentFilter === "upcoming") refreshUpcomingMatches();
   } catch (error) {
     console.error("Unable to refresh homepage matches:", error);
   } finally {
@@ -314,7 +365,7 @@ async function bootstrap() {
   const initialLang = getSavedLanguage(APP_CONFIG.defaultLanguage);
   if (langSelect) langSelect.value = initialLang;
 
-  await loadLanguage(initialLang, { version: "mobile-v1" });
+  await loadLanguage(initialLang, { version: "upcoming-week-v1" });
   renderCurrentDate();
   renderStandings();
   refreshStandings();
@@ -323,10 +374,12 @@ async function bootstrap() {
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
 
   langSelect?.addEventListener("change", async (e) => {
-    await loadLanguage(e.target.value, { version: "mobile-v1" });
+    await loadLanguage(e.target.value, { version: "upcoming-week-v1" });
     renderCurrentDate();
     renderMatches();
     renderStandings();
+    renderSourceBanner();
+    renderUpcomingNotice();
   });
 
   document.querySelectorAll("[data-filter]").forEach((btn) => {
@@ -337,7 +390,10 @@ async function bootstrap() {
       btn.classList.add("btn-primary");
       currentFilter = filterVal;
       syncUrlParams({ filter: currentFilter, q: searchQuery });
+      renderSourceBanner();
+      renderUpcomingNotice();
       renderMatches();
+      if (currentFilter === "upcoming") refreshUpcomingMatches();
     });
   });
 
@@ -360,6 +416,8 @@ async function bootstrap() {
     renderMatches();
   });
 
+  renderUpcomingNotice();
+  if (currentFilter === "upcoming") refreshUpcomingMatches();
   await refreshMatches();
   unsubscribeRealtime = await subscribeToLiveMatchUpdates(() => {
     refreshMatches();

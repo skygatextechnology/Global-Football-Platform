@@ -9,6 +9,7 @@ const SUPABASE_FUNCTIONS_URL = "https://nwxqwsoquzwybtkuyhjz.supabase.co/functio
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tManoAIDLFu3WhvgLVRuaw_-An0GZtr";
 const ESPN_SCOREBOARD_URL = "https://site.api.espn.com/apis/site/v2/sports/soccer";
 const ESPN_HISTORY_CACHE_TTL_MS = 30 * 60 * 1000;
+const UPCOMING_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const ESPN_LEAGUES = [
   { id: "aus.1", country: "Australia" },
   { id: "jpn.1", country: "Japan" },
@@ -24,6 +25,24 @@ const ESPN_LEAGUES = [
   { id: "gua.1", country: "Guatemala" },
   { id: "slv.1", country: "El Salvador" },
   { id: "concacaf.champions", country: "CONCACAF" }
+];
+const ESPN_UPCOMING_LEAGUES = [
+  ...ESPN_LEAGUES,
+  { id: "eng.1", country: "England" },
+  { id: "eng.2", country: "England" },
+  { id: "esp.1", country: "Spain" },
+  { id: "ger.1", country: "Germany" },
+  { id: "ita.1", country: "Italy" },
+  { id: "fra.1", country: "France" },
+  { id: "ned.1", country: "Netherlands" },
+  { id: "por.1", country: "Portugal" },
+  { id: "sco.1", country: "Scotland" },
+  { id: "bel.1", country: "Belgium" },
+  { id: "tur.1", country: "Turkey" },
+  { id: "bra.1", country: "Brazil" },
+  { id: "arg.1", country: "Argentina" },
+  { id: "uefa.champions", country: "Europe" },
+  { id: "uefa.europa", country: "Europe" }
 ];
 const providerRetryAfter = new Map();
 
@@ -130,21 +149,27 @@ export function normalizeEspnMatches(payload, league) {
 
 async function fetchEspnLeagueMatches(league, date, cacheTtlMs) {
   const dateKey = date.replace(/-/g, "");
-  const { data } = await dedupedFetch(
+  return dedupedFetch(
     `espn_matches_${league.id}_${dateKey}`,
     async () => {
       const query = new URLSearchParams({ dates: dateKey, limit: "1000" });
-      const response = await fetch(`${ESPN_SCOREBOARD_URL}/${league.id}/scoreboard?${query}`, {
-        cache: "no-store"
-      });
-      if (!response.ok) throw new Error(`ESPN ${league.id} scoreboard HTTP ${response.status}`);
-      const payload = await response.json();
-      if (!Array.isArray(payload.events)) throw new Error(`ESPN ${league.id} returned an invalid scoreboard`);
-      return normalizeEspnMatches(payload, league);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 20000);
+      try {
+        const response = await fetch(`${ESPN_SCOREBOARD_URL}/${league.id}/scoreboard?${query}`, {
+          cache: "no-store",
+          signal: controller.signal
+        });
+        if (!response.ok) throw new Error(`ESPN ${league.id} scoreboard HTTP ${response.status}`);
+        const payload = await response.json();
+        if (!Array.isArray(payload.events)) throw new Error(`ESPN ${league.id} returned an invalid scoreboard`);
+        return normalizeEspnMatches(payload, league);
+      } finally {
+        clearTimeout(timeout);
+      }
     },
     cacheTtlMs
   );
-  return data;
 }
 
 export function getEspnHistoryWindow(now) {
@@ -168,6 +193,50 @@ export function filterEspnHistory(matches, window) {
   });
 }
 
+export function getUpcomingWindow(now = new Date()) {
+  const start = now.getTime();
+  const end = start + UPCOMING_WINDOW_MS;
+  return {
+    start,
+    end,
+    months: [...new Set([new Date(start).toISOString().slice(0, 7), new Date(end - 1).toISOString().slice(0, 7)])]
+  };
+}
+
+export function isUpcomingMatch(match, window) {
+  if (!["scheduled", "not_started", "upcoming", "timed"].includes(match.status)) return false;
+  const kickoff = match.kickoffAt ? Date.parse(match.kickoffAt) : Number.NaN;
+  return Number.isFinite(kickoff) && kickoff >= window.start && kickoff < window.end;
+}
+
+export async function fetchUpcomingMatches(now = new Date()) {
+  const window = getUpcomingWindow(now);
+  const requests = window.months.flatMap((month) =>
+    ESPN_UPCOMING_LEAGUES.map((league) => ({
+      name: `ESPN ${league.id} (${month})`,
+      fetch: () => fetchEspnLeagueMatches(league, month, ESPN_HISTORY_CACHE_TTL_MS)
+    }))
+  );
+  requests.push({ name: "OpenLigaDB", fetch: fetchOpenLigaMatches });
+  const results = await Promise.allSettled(requests.map((request) => request.fetch()));
+  const groups = [];
+  const errors = [];
+  results.forEach((result, index) => {
+    if (result.status === "fulfilled") {
+      groups.push(result.value.data.filter((match) => isUpcomingMatch(match, window)));
+      if (result.value.stale) {
+        console.warn(`${requests[index].name} upcoming fixtures are cached and may be stale:`, result.value.error || "retry pending");
+        errors.push(requests[index].name);
+      }
+    } else {
+      const error = result.reason instanceof Error ? result.reason.message : String(result.reason);
+      console.warn(`${requests[index].name} upcoming fixtures unavailable:`, error);
+      errors.push(requests[index].name);
+    }
+  });
+  return { matches: mergeMatchSources(...groups), errors, available: errors.length < requests.length };
+}
+
 async function fetchEspnMatches(date) {
   const window = getEspnHistoryWindow(new Date());
   const dates = date
@@ -185,7 +254,8 @@ async function fetchEspnMatches(date) {
   results.forEach((result, index) => {
     if (result.status === "fulfilled") {
       const period = dates[Math.floor(index / ESPN_LEAGUES.length)];
-      matches.push(...(period.history ? filterEspnHistory(result.value, window) : result.value));
+      const data = result.value.data;
+      matches.push(...(period.history ? filterEspnHistory(data, window) : data));
       return;
     }
 
@@ -347,19 +417,25 @@ function normalizeOpenLigaMatches(rows) {
 async function fetchOpenLigaMatchesUncached() {
   const now = new Date();
   const season = now.getUTCMonth() >= 7 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
-  const response = await fetch(`${OPEN_LIGA_DB_URL}/getmatchdata/bl1/${season}`);
-  if (!response.ok) throw new Error(`OpenLigaDB HTTP ${response.status}`);
-  const rows = await response.json();
-  return normalizeOpenLigaMatches(Array.isArray(rows) ? rows : []);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  try {
+    const response = await fetch(`${OPEN_LIGA_DB_URL}/getmatchdata/bl1/${season}`, { signal: controller.signal });
+    if (!response.ok) throw new Error(`OpenLigaDB HTTP ${response.status}`);
+    const rows = await response.json();
+    if (!Array.isArray(rows)) throw new Error("OpenLigaDB returned an invalid match list");
+    return normalizeOpenLigaMatches(rows);
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function fetchOpenLigaMatches() {
-  const { data } = await dedupedFetch(
+  return dedupedFetch(
     "openligadb_matches",
     fetchOpenLigaMatchesUncached,
     APP_CONFIG.providerRefreshIntervalMs
   );
-  return data;
 }
 
 async function fetchOpenFootballMatches(date) {
@@ -621,7 +697,7 @@ export async function fetchMatches({ date } = {}) {
     {
       name: "OpenLigaDB",
       fetch: () => fetchProviderWithCooldown("OpenLigaDB", async () => {
-        const matches = await fetchOpenLigaMatches();
+        const { data: matches } = await fetchOpenLigaMatches();
         if (date) return matches.filter((match) => match.kickoffAt?.slice(0, 10) === date);
 
         const today = new Date().toISOString().slice(0, 10);
