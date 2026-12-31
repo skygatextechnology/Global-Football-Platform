@@ -8,6 +8,17 @@ export function formatKickoffTime(isoString, locale = "en") {
   }).format(date);
 }
 
+export function formatMatchDate(isoString, locale = "en") {
+  if (!isoString) return "";
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat(locale, {
+    year: "numeric",
+    month: "short",
+    day: "numeric"
+  }).format(date);
+}
+
 export function formatScore(homeScore, awayScore, status) {
   if (homeScore === null || homeScore === undefined || awayScore === null || awayScore === undefined) {
     return status === "upcoming" || status === "scheduled" ? "vs" : "–";

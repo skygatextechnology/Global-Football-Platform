@@ -2,7 +2,7 @@ import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
 import { fetchLiveMatches, isLiveStatus, subscribeToLiveMatchUpdates } from "./live-service.js";
-import { formatScore, groupMatchesByCompetition } from "./utils.js";
+import { formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js";
 
 let liveMatches = [];
 let selectedCategory = "all";
@@ -58,6 +58,8 @@ function renderLiveFeed() {
           .map((m) => {
             const live = isLiveStatus(m.status);
             const score = formatScore(m.homeScore, m.awayScore, m.status);
+            const kickoffDate = m.kickoffAt ? formatMatchDate(m.kickoffAt) : "";
+            const kickoffTime = m.kickoffAt ? formatKickoffTime(m.kickoffAt) : m.time || "--:--";
             return `
           <div class="match-card">
             <div class="match-status">
@@ -66,7 +68,7 @@ function renderLiveFeed() {
                   ? `<span class="badge-live">${t("status_live", "LIVE")} ${m.minute || ""}</span>`
                   : `<span>${m.status.replace("_", " ").toUpperCase()}</span>`
               }
-              <span>${m.time || "--:--"}</span>
+              <span>${kickoffDate ? `${kickoffDate} · ${kickoffTime}` : kickoffTime}</span>
             </div>
             <div class="team home">
               <span>${m.home}</span>

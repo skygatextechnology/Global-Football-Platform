@@ -3,7 +3,7 @@ import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
 import { fetchMatches } from "./match-service.js";
 import { subscribeToLiveMatchUpdates } from "./live-service.js";
-import { formatKickoffTime, formatScore, groupMatchesByCompetition } from "./utils.js";
+import { formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js";
 import { getRouteParams, syncUrlParams } from "./router.js";
 
 let allMatches = [];
@@ -66,6 +66,7 @@ function renderMatches() {
         ${matches
           .map((m) => {
             const kickoffLabel = m.kickoffAt ? formatKickoffTime(m.kickoffAt, lang) : m.time || "--:--";
+            const kickoffDate = m.kickoffAt ? formatMatchDate(m.kickoffAt, lang) : "";
             const scoreText = formatScore(m.homeScore, m.awayScore, m.status);
             return `
           <div class="match-card">
@@ -77,7 +78,7 @@ function renderMatches() {
                   ? `<strong>${t("status_ft", "FT")}</strong>`
                   : `<span>${t("status_ns", "Scheduled")}</span>`
               }
-              <span>${kickoffLabel}</span>
+              <span>${kickoffDate ? `${kickoffDate} · ${kickoffLabel}` : kickoffLabel}</span>
             </div>
             <div class="team home">
               <span>${m.home}</span>
