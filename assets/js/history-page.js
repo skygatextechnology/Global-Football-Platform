@@ -5,9 +5,12 @@ import {
   buildDecades,
   fetchHistoricalRecords,
   sortHistoricalRecords
-} from "./history-service.js?v=api-football-global-history-v1";
+} from "./history-service.js?v=openfootball-global-history-v1";
 
 let activeDecade = "";
+let archiveRecords = [];
+let currentPage = 1;
+const RESULTS_PER_PAGE = 100;
 
 function renderDecadeButtons() {
   const container = document.getElementById("archiveDecades");
@@ -58,20 +61,29 @@ async function loadArchive() {
     competition,
     team
   });
-  const records = sortHistoricalRecords(result.records || []);
+  archiveRecords = sortHistoricalRecords(result.records || []);
+  currentPage = 1;
 
   const noteEl = document.getElementById("coverageNote");
   if (noteEl) noteEl.textContent = result.coverageNote;
 
+  renderArchiveResults();
+}
+
+function renderArchiveResults() {
   const listEl = document.getElementById("archiveResults");
   if (!listEl) return;
 
-  if (records.length === 0) {
+  if (archiveRecords.length === 0) {
     listEl.innerHTML = `<div class="panel" style="color:var(--text-secondary);">No verified matches available for this selection.</div>`;
     return;
   }
 
-  listEl.innerHTML = records
+  const totalPages = Math.ceil(archiveRecords.length / RESULTS_PER_PAGE);
+  currentPage = Math.min(Math.max(currentPage, 1), totalPages);
+  const startIndex = (currentPage - 1) * RESULTS_PER_PAGE;
+  const records = archiveRecords.slice(startIndex, startIndex + RESULTS_PER_PAGE);
+  const matchCards = records
     .map((r) => {
       const scoreObj = Array.isArray(r.match_scores) ? r.match_scores[0] : r.match_scores;
       const ft =
@@ -89,6 +101,28 @@ async function loadArchive() {
       `;
     })
     .join("");
+  const firstResult = startIndex + 1;
+  const lastResult = startIndex + records.length;
+  const pagination = totalPages > 1
+    ? `
+      <div class="panel" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <span>Showing ${firstResult}–${lastResult} of ${archiveRecords.length} matches</span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" type="button" data-page="${currentPage - 1}" ${currentPage === 1 ? "disabled" : ""}>Previous</button>
+          <span style="align-self:center;">Page ${currentPage} of ${totalPages}</span>
+          <button class="btn" type="button" data-page="${currentPage + 1}" ${currentPage === totalPages ? "disabled" : ""}>Next</button>
+        </div>
+      </div>
+    `
+    : "";
+  listEl.innerHTML = `${pagination}${matchCards}${pagination}`;
+  listEl.querySelectorAll("[data-page]").forEach((button) => {
+    button.addEventListener("click", () => {
+      currentPage = Number(button.getAttribute("data-page"));
+      renderArchiveResults();
+      document.getElementById("archiveResults")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
 }
 
 async function bootstrap() {
