@@ -1,6 +1,6 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
-import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=asia-espn-source";
+import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=regional-results-window";
 import { formatKickoffTime, formatMatchDate, formatScore } from "./utils.js";
 
 const UNAVAILABLE_TEXT = "Data unavailable";

@@ -5,7 +5,7 @@ import {
   fetchLiveMatches,
   isLiveStatus,
   subscribeToLiveMatchUpdates
-} from "./live-service.js?v=asia-espn-source";
+} from "./live-service.js?v=regional-results-window";
 import { formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js";
 
 let liveMatches = [];

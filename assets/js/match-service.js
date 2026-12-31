@@ -7,7 +7,7 @@ const OPEN_LIGA_DB_URL = "https://api.openligadb.de";
 const SUPABASE_FUNCTIONS_URL = "https://nwxqwsoquzwybtkuyhjz.supabase.co/functions/v1/football-feed";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tManoAIDLFu3WhvgLVRuaw_-An0GZtr";
 const ESPN_SCOREBOARD_URL = "https://site.api.espn.com/apis/site/v2/sports/soccer";
-const ESPN_PREVIOUS_DAY_CACHE_TTL_MS = 30 * 60 * 1000;
+const ESPN_HISTORY_CACHE_TTL_MS = 30 * 60 * 1000;
 const ESPN_LEAGUES = [
   { id: "aus.1", country: "Australia" },
   { id: "jpn.1", country: "Japan" },
@@ -15,7 +15,14 @@ const ESPN_LEAGUES = [
   { id: "chn.1", country: "China" },
   { id: "ind.1", country: "India" },
   { id: "tha.1", country: "Thailand" },
-  { id: "afc.champions", country: "Asia" }
+  { id: "afc.champions", country: "Asia" },
+  { id: "usa.1", country: "United States" },
+  { id: "mex.1", country: "Mexico" },
+  { id: "crc.1", country: "Costa Rica" },
+  { id: "hon.1", country: "Honduras" },
+  { id: "gua.1", country: "Guatemala" },
+  { id: "slv.1", country: "El Salvador" },
+  { id: "concacaf.champions", country: "CONCACAF" }
 ];
 const providerRetryAfter = new Map();
 
@@ -123,22 +130,43 @@ async function fetchEspnLeagueMatches(league, date, cacheTtlMs) {
         cache: "no-store"
       });
       if (!response.ok) throw new Error(`ESPN ${league.id} scoreboard HTTP ${response.status}`);
-      return normalizeEspnMatches(await response.json(), league);
+      const payload = await response.json();
+      if (!Array.isArray(payload.events)) throw new Error(`ESPN ${league.id} returned an invalid scoreboard`);
+      return normalizeEspnMatches(payload, league);
     },
     cacheTtlMs
   );
   return data;
 }
 
+export function getEspnHistoryWindow(now) {
+  const today = now.toISOString().slice(0, 10);
+  const start = new Date(now);
+  start.setUTCDate(start.getUTCDate() - 10);
+  const from = start.toISOString().slice(0, 10);
+  const yesterday = new Date(now);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  return {
+    from,
+    today,
+    months: [...new Set([from.slice(0, 7), yesterday.toISOString().slice(0, 7)])]
+  };
+}
+
+export function filterEspnHistory(matches, window) {
+  return matches.filter((match) => {
+    const matchDate = match.kickoffAt?.slice(0, 10);
+    return match.status === "finished" && matchDate >= window.from && matchDate < window.today;
+  });
+}
+
 async function fetchEspnMatches(date) {
-  const today = new Date().toISOString().slice(0, 10);
-  const previousDay = new Date();
-  previousDay.setUTCDate(previousDay.getUTCDate() - 1);
+  const window = getEspnHistoryWindow(new Date());
   const dates = date
     ? [{ value: date, cacheTtlMs: APP_CONFIG.providerRefreshIntervalMs }]
     : [
-        { value: previousDay.toISOString().slice(0, 10), cacheTtlMs: ESPN_PREVIOUS_DAY_CACHE_TTL_MS },
-        { value: today, cacheTtlMs: APP_CONFIG.providerRefreshIntervalMs }
+        ...window.months.map((month) => ({ value: month, cacheTtlMs: ESPN_HISTORY_CACHE_TTL_MS, history: true })),
+        { value: window.today, cacheTtlMs: APP_CONFIG.providerRefreshIntervalMs }
       ];
   const requests = dates.flatMap(({ value, cacheTtlMs }) =>
     ESPN_LEAGUES.map((league) => fetchEspnLeagueMatches(league, value, cacheTtlMs))
@@ -148,7 +176,8 @@ async function fetchEspnMatches(date) {
 
   results.forEach((result, index) => {
     if (result.status === "fulfilled") {
-      matches.push(...result.value);
+      const period = dates[Math.floor(index / ESPN_LEAGUES.length)];
+      matches.push(...(period.history ? filterEspnHistory(result.value, window) : result.value));
       return;
     }
 

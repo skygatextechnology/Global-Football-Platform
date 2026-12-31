@@ -1,10 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  filterEspnHistory,
+  getEspnHistoryWindow,
   mergeMatchSources,
   normalizeEspnMatches,
   normalizeFootballDataMatches
 } from "../assets/js/match-service.js";
+
+test("ESPN historical results cover ten UTC calendar days across a year boundary", () => {
+  const window = getEspnHistoryWindow(new Date("2027-01-03T08:00:00Z"));
+  assert.deepEqual(window, {
+    from: "2026-12-24",
+    today: "2027-01-03",
+    months: ["2026-12", "2027-01"]
+  });
+  const matches = [
+    { id: "too-old", status: "finished", kickoffAt: "2026-12-23T23:59:59Z" },
+    { id: "start", status: "finished", kickoffAt: "2026-12-24T00:00:00Z" },
+    { id: "previous-year", status: "finished", kickoffAt: "2026-12-31T12:00:00Z" },
+    { id: "yesterday", status: "finished", kickoffAt: "2027-01-02T23:59:59Z" },
+    { id: "today", status: "finished", kickoffAt: "2027-01-03T01:00:00Z" },
+    { id: "unplayed", status: "scheduled", kickoffAt: "2027-01-02T12:00:00Z" },
+    { id: "no-date", status: "finished", kickoffAt: null }
+  ];
+  assert.deepEqual(filterEspnHistory(matches, window).map((match) => match.id), [
+    "start", "previous-year", "yesterday"
+  ]);
+});
 
 test("normalizes ESPN Australian and Asian scoreboard fixtures", () => {
   const [finished, scheduled] = normalizeEspnMatches({

@@ -1,8 +1,8 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
-import { fetchMatches } from "./match-service.js?v=asia-espn-source";
-import { subscribeToLiveMatchUpdates } from "./live-service.js?v=asia-espn-source";
+import { fetchMatches } from "./match-service.js?v=regional-results-window";
+import { subscribeToLiveMatchUpdates } from "./live-service.js?v=regional-results-window";
 import { formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js";
 import { getRouteParams, syncUrlParams } from "./router.js";
 
@@ -39,7 +39,8 @@ const COUNTRY_CONFEDERATIONS = {
   "Thailand": "AFC", "United Arab Emirates": "AFC",
   "Egypt": "CAF", "Ghana": "CAF", "Morocco": "CAF", "Nigeria": "CAF",
   "Senegal": "CAF", "South Africa": "CAF", "Tunisia": "CAF",
-  "Canada": "CONCACAF", "Costa Rica": "CONCACAF", "Jamaica": "CONCACAF",
+  "Canada": "CONCACAF", "CONCACAF": "CONCACAF", "Costa Rica": "CONCACAF",
+  "El Salvador": "CONCACAF", "Guatemala": "CONCACAF", "Honduras": "CONCACAF", "Jamaica": "CONCACAF",
   "Mexico": "CONCACAF", "Panama": "CONCACAF", "United States": "CONCACAF",
   "New Zealand": "OFC"
 };
