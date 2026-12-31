@@ -1,7 +1,11 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
-import { buildDecades, fetchHistoricalRecords } from "./history-service.js?v=international-history-1960-1999";
+import {
+  buildDecades,
+  fetchHistoricalRecords,
+  sortHistoricalRecords
+} from "./history-service.js?v=history-newest-first";
 
 let activeDecade = "";
 
@@ -41,6 +45,7 @@ async function loadArchive() {
     competition,
     team
   });
+  const records = sortHistoricalRecords(result.records || []);
 
   const noteEl = document.getElementById("coverageNote");
   if (noteEl) noteEl.textContent = result.coverageNote;
@@ -48,12 +53,12 @@ async function loadArchive() {
   const listEl = document.getElementById("archiveResults");
   if (!listEl) return;
 
-  if (!result.records || result.records.length === 0) {
+  if (records.length === 0) {
     listEl.innerHTML = `<div class="panel" style="color:var(--text-secondary);">No verified matches available for this selection.</div>`;
     return;
   }
 
-  listEl.innerHTML = result.records
+  listEl.innerHTML = records
     .map((r) => {
       const scoreObj = Array.isArray(r.match_scores) ? r.match_scores[0] : r.match_scores;
       const ft =

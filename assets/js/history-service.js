@@ -114,7 +114,11 @@ function mergeRecords(...recordGroups) {
     ].join("|");
     if (!unique.has(key)) unique.set(key, row);
   }
-  return [...unique.values()].sort((a, b) => b.match_date.localeCompare(a.match_date));
+  return sortHistoricalRecords([...unique.values()]);
+}
+
+export function sortHistoricalRecords(records) {
+  return [...records].sort((a, b) => (b.match_date || "").localeCompare(a.match_date || ""));
 }
 
 export function buildDecades(startYear = APP_CONFIG.historyStartYear) {

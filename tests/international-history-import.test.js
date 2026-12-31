@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseTournamentFile } from "../scripts/import-international-history.js";
+import { sortHistoricalRecords } from "../assets/js/history-service.js";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -67,4 +68,13 @@ test("bundles recorded tournament results across the 1960–1999 archive period"
     const score = match.match_scores[0];
     return year >= 1960 && year <= 1999 && Number.isInteger(score.home_fulltime) && Number.isInteger(score.away_fulltime);
   }));
+});
+
+test("sorts history records newest to oldest without mutating the input", () => {
+  const oldest = { match_date: "1960-07-06" };
+  const newest = { match_date: "1998-06-10" };
+  const records = [oldest, newest];
+
+  assert.deepEqual(sortHistoricalRecords(records), [newest, oldest]);
+  assert.deepEqual(records, [oldest, newest]);
 });
