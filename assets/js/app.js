@@ -94,6 +94,9 @@ function renderMatches() {
   const container = document.getElementById("matchesContainer");
   if (!container) return;
 
+  const historySection = document.getElementById("history");
+  if (historySection) historySection.hidden = selectedConfederation !== "all";
+
   const lang = document.documentElement.getAttribute("lang") || "en";
   const liveStatuses = new Set(["live", "first_half", "halftime", "second_half", "extra_time", "penalty_shootout"]);
   const upcomingStatuses = new Set(["scheduled", "not_started", "upcoming", "timed"]);
@@ -126,15 +129,10 @@ function renderMatches() {
   });
 
   if (filtered.length === 0) {
-    const historySection = document.getElementById("history");
     const isEmptyRegion = selectedConfederation !== "all";
-    if (historySection) historySection.hidden = isEmptyRegion;
     container.innerHTML = `<div class="panel" style="text-align:center;color:var(--text-secondary);">${isEmptyRegion ? "No data available." : "No matches found."}</div>`;
     return;
   }
-
-  const historySection = document.getElementById("history");
-  if (historySection) historySection.hidden = false;
 
   const grouped = groupMatchesByCompetition(filtered);
 
