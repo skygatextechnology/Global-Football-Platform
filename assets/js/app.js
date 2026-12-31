@@ -42,7 +42,23 @@ const COUNTRY_CONFEDERATIONS = {
 };
 
 function getMatchConfederation(match) {
-  return COUNTRY_CONFEDERATIONS[match.country] || "other";
+  const country = String(match.country || "").trim();
+  const aliases = {
+    "USA": "United States",
+    "Korea DPR": "Korea Republic",
+    "South Korea": "Korea Republic",
+    "South Africa": "South Africa",
+    "Czechia": "Czech Republic",
+    "Türkiye": "Turkey",
+    "Hong Kong": "China",
+    "DR Congo": "CAF",
+    "Ivory Coast": "CAF",
+    "Côte d'Ivoire": "CAF"
+  };
+  const normalized = aliases[country] || country;
+  if (COUNTRY_CONFEDERATIONS[normalized]) return COUNTRY_CONFEDERATIONS[normalized];
+  if (normalized === "CAF") return "CAF";
+  return "other";
 }
 
 function renderCurrentDate() {
@@ -222,14 +238,14 @@ async function bootstrap() {
       syncUrlParams({ filter: currentFilter, q: searchQuery });
       renderMatches();
     });
+  });
 
-    document.querySelectorAll("[data-confederation]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("[data-confederation]").forEach((item) => item.classList.remove("active"));
-        btn.classList.add("active");
-        selectedConfederation = btn.getAttribute("data-confederation");
-        renderMatches();
-      });
+  document.querySelectorAll("[data-confederation]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-confederation]").forEach((item) => item.classList.remove("active"));
+      btn.classList.add("active");
+      selectedConfederation = btn.getAttribute("data-confederation");
+      renderMatches();
     });
   });
 
