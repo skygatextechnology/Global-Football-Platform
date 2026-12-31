@@ -1,7 +1,7 @@
 import { APP_CONFIG } from "./config.js";
 import { dedupedFetch } from "./cache-service.js";
 import { getSupabaseClient } from "./supabase-client.js";
-import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=source-merge-fix";
+import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=asia-espn-source";
 
 export const MATCH_STATUSES = [
   "scheduled",

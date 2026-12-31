@@ -1,8 +1,8 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
-import { fetchMatches } from "./match-service.js?v=source-merge-fix";
-import { subscribeToLiveMatchUpdates } from "./live-service.js";
+import { fetchMatches } from "./match-service.js?v=asia-espn-source";
+import { subscribeToLiveMatchUpdates } from "./live-service.js?v=asia-espn-source";
 import { formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js";
 import { getRouteParams, syncUrlParams } from "./router.js";
 
@@ -33,7 +33,7 @@ const COUNTRY_CONFEDERATIONS = {
   "Argentina": "CONMEBOL", "Bolivia": "CONMEBOL", "Brazil": "CONMEBOL",
   "Chile": "CONMEBOL", "Colombia": "CONMEBOL", "Ecuador": "CONMEBOL",
   "Paraguay": "CONMEBOL", "Peru": "CONMEBOL", "Uruguay": "CONMEBOL", "Venezuela": "CONMEBOL",
-  "Australia": "AFC", "China": "AFC", "India": "AFC", "Iran": "AFC",
+  "Asia": "AFC", "China": "AFC", "India": "AFC", "Iran": "AFC",
   "Iraq": "AFC", "Japan": "AFC", "Jordan": "AFC", "Korea Republic": "AFC",
   "Korea South": "AFC", "Lebanon": "AFC", "Qatar": "AFC", "Saudi Arabia": "AFC",
   "Thailand": "AFC", "United Arab Emirates": "AFC",
@@ -66,7 +66,7 @@ function getMatchConfederation(match) {
   if (COUNTRY_CONFEDERATIONS[normalized]) return COUNTRY_CONFEDERATIONS[normalized];
   if (["Algeria", "Cameroon", "Congo", "DR Congo", "Egypt", "Gambia", "Mauritania",
     "Morocco", "Rwanda", "Sudan", "Tanzania", "Uganda", "Zambia", "Ivory Coast"].includes(normalized)) return "CAF";
-  if (["Australia", "Cambodia", "China", "Hong Kong", "Iraq", "Jordan", "Malaysia",
+  if (["Cambodia", "China", "Hong Kong", "Iraq", "Jordan", "Malaysia",
     "Oman", "Saudi Arabia", "Thailand", "United Arab Emirates"].includes(normalized)) return "AFC";
   if (["Trinidad and Tobago"].includes(normalized)) return "CONCACAF";
   if (["Israel"].includes(normalized)) return "UEFA";

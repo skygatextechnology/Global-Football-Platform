@@ -1,7 +1,11 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
-import { fetchLiveMatches, isLiveStatus, subscribeToLiveMatchUpdates } from "./live-service.js";
+import {
+  fetchLiveMatches,
+  isLiveStatus,
+  subscribeToLiveMatchUpdates
+} from "./live-service.js?v=asia-espn-source";
 import { formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js";
 
 let liveMatches = [];
