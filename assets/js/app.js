@@ -46,6 +46,13 @@ function renderMatches() {
       m.competition.toLowerCase().includes(q) ||
       m.country.toLowerCase().includes(q);
     return matchesFilter && matchesSearch;
+  }).sort((a, b) => {
+    const aTime = a.kickoffAt ? Date.parse(a.kickoffAt) : Number.NaN;
+    const bTime = b.kickoffAt ? Date.parse(b.kickoffAt) : Number.NaN;
+    if (Number.isNaN(aTime) && Number.isNaN(bTime)) return 0;
+    if (Number.isNaN(aTime)) return 1;
+    if (Number.isNaN(bTime)) return -1;
+    return bTime - aTime;
   });
 
   if (filtered.length === 0) {
