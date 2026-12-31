@@ -18,7 +18,7 @@ function renderDecadeButtons() {
   const container = document.getElementById("archiveDecades");
   if (!container) return;
 
-  const decades = buildDecades(APP_CONFIG.historyStartYear);
+  const decades = buildDecades(APP_CONFIG.historyStartYear).reverse();
   const selected = decades.find((decade) => decade.label === activeDecade);
   const yearFilter = document.getElementById("yearFilter");
   if (selected && yearFilter) {
