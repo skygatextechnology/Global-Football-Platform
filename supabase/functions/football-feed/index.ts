@@ -33,12 +33,33 @@ deno.serve(async (request) => {
   const finishedFrom = new Date(today);
   finishedFrom.setUTCDate(finishedFrom.getUTCDate() - 1);
   const finishedFromDate = finishedFrom.toISOString().slice(0, 10);
+  const todayDate = today.toISOString().slice(0, 10);
 
   let endpoint: string;
   if (mode === "live") {
     endpoint = "https://v3.football.api-sports.io/fixtures?live=all";
   } else if (mode === "finished") {
-    endpoint = `https://v3.football.api-sports.io/fixtures?date=${finishedFromDate}`;
+    const responses = await Promise.all(
+      [finishedFromDate, todayDate].map(async (dateValue) => {
+        const dateResponse = await fetch(
+          `https://v3.football.api-sports.io/fixtures?date=${dateValue}`,
+          { headers: { "x-apisports-key": apiKey } }
+        );
+        if (!dateResponse.ok) return [];
+        const payload = await dateResponse.json();
+        return (payload.response || []).filter((item: any) =>
+          ["FT", "AET", "PEN", "AWD", "WO"].includes(item.fixture?.status?.short)
+        );
+      })
+    );
+    return json({
+      get: "fixtures",
+      parameters: { dateFrom: finishedFromDate, dateTo: todayDate, status: "FT" },
+      errors: [],
+      results: responses.flat().length,
+      paging: { current: 1, total: 1 },
+      response: responses.flat()
+    });
   } else if (mode === "upcoming") {
     endpoint = `https://v3.football.api-sports.io/fixtures?date=${date}`;
   } else {
