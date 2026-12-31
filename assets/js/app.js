@@ -9,8 +9,41 @@ import { getRouteParams, syncUrlParams } from "./router.js";
 let allMatches = [];
 let currentFilter = "finished";
 let searchQuery = "";
+let selectedConfederation = "all";
 let lastUpdatedAt = null;
 let unsubscribeRealtime = null;
+
+const COUNTRY_CONFEDERATIONS = {
+  "Albania": "UEFA", "Andorra": "UEFA", "Armenia": "UEFA", "Austria": "UEFA",
+  "Azerbaijan": "UEFA", "Belarus": "UEFA", "Belgium": "UEFA", "Bosnia and Herzegovina": "UEFA",
+  "Bulgaria": "UEFA", "Croatia": "UEFA", "Cyprus": "UEFA", "Czech Republic": "UEFA",
+  "Denmark": "UEFA", "England": "UEFA", "Estonia": "UEFA", "Finland": "UEFA",
+  "France": "UEFA", "Georgia": "UEFA", "Germany": "UEFA", "Greece": "UEFA",
+  "Hungary": "UEFA", "Iceland": "UEFA", "Ireland": "UEFA", "Italy": "UEFA",
+  "Kazakhstan": "UEFA", "Kosovo": "UEFA", "Latvia": "UEFA", "Lithuania": "UEFA",
+  "Luxembourg": "UEFA", "Malta": "UEFA", "Moldova": "UEFA", "Montenegro": "UEFA",
+  "Netherlands": "UEFA", "North Macedonia": "UEFA", "Northern Ireland": "UEFA",
+  "Norway": "UEFA", "Poland": "UEFA", "Portugal": "UEFA", "Romania": "UEFA",
+  "Russia": "UEFA", "San Marino": "UEFA", "Scotland": "UEFA", "Serbia": "UEFA",
+  "Slovakia": "UEFA", "Slovenia": "UEFA", "Spain": "UEFA", "Sweden": "UEFA",
+  "Switzerland": "UEFA", "Turkey": "UEFA", "Ukraine": "UEFA", "Wales": "UEFA",
+  "Argentina": "CONMEBOL", "Bolivia": "CONMEBOL", "Brazil": "CONMEBOL",
+  "Chile": "CONMEBOL", "Colombia": "CONMEBOL", "Ecuador": "CONMEBOL",
+  "Paraguay": "CONMEBOL", "Peru": "CONMEBOL", "Uruguay": "CONMEBOL", "Venezuela": "CONMEBOL",
+  "Australia": "AFC", "China": "AFC", "India": "AFC", "Iran": "AFC",
+  "Iraq": "AFC", "Japan": "AFC", "Jordan": "AFC", "Korea Republic": "AFC",
+  "Korea South": "AFC", "Lebanon": "AFC", "Qatar": "AFC", "Saudi Arabia": "AFC",
+  "Thailand": "AFC", "United Arab Emirates": "AFC",
+  "Egypt": "CAF", "Ghana": "CAF", "Morocco": "CAF", "Nigeria": "CAF",
+  "Senegal": "CAF", "South Africa": "CAF", "Tunisia": "CAF",
+  "Canada": "CONCACAF", "Costa Rica": "CONCACAF", "Jamaica": "CONCACAF",
+  "Mexico": "CONCACAF", "Panama": "CONCACAF", "United States": "CONCACAF",
+  "New Zealand": "OFC"
+};
+
+function getMatchConfederation(match) {
+  return COUNTRY_CONFEDERATIONS[match.country] || "other";
+}
 
 function renderCurrentDate() {
   const el = document.getElementById("currentDateLabel");
@@ -42,6 +75,8 @@ function renderMatches() {
   const now = Date.now();
   const filtered = allMatches.filter((m) => {
     const kickoffTime = m.kickoffAt ? Date.parse(m.kickoffAt) : Number.NaN;
+    const confederationMatch =
+      selectedConfederation === "all" || getMatchConfederation(m) === selectedConfederation;
     const matchesFilter =
       (currentFilter === "finished" && finishedStatuses.has(m.status)) ||
       (currentFilter === "live" && liveStatuses.has(m.status)) ||
@@ -53,7 +88,7 @@ function renderMatches() {
       m.away.toLowerCase().includes(q) ||
       m.competition.toLowerCase().includes(q) ||
       m.country.toLowerCase().includes(q);
-    return matchesFilter && matchesSearch;
+    return confederationMatch && matchesFilter && matchesSearch;
   }).sort((a, b) => {
     const aTime = a.kickoffAt ? Date.parse(a.kickoffAt) : Number.NaN;
     const bTime = b.kickoffAt ? Date.parse(b.kickoffAt) : Number.NaN;
@@ -186,6 +221,15 @@ async function bootstrap() {
       currentFilter = filterVal;
       syncUrlParams({ filter: currentFilter, q: searchQuery });
       renderMatches();
+    });
+
+    document.querySelectorAll("[data-confederation]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-confederation]").forEach((item) => item.classList.remove("active"));
+        btn.classList.add("active");
+        selectedConfederation = btn.getAttribute("data-confederation");
+        renderMatches();
+      });
     });
   });
 
