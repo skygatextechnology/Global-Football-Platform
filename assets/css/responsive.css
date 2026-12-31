@@ -1,23 +1,125 @@
-@media (max-width: 1100px) {
-  .page-grid {
-    grid-template-columns: 1fr 260px;
-  }
-  .left-sidebar {
-    display: none;
-  }
+.page-grid {
+  grid-template-columns: 240px minmax(0, 1fr) 280px;
 }
 
-@media (max-width: 820px) {
+.page-grid > * {
+  min-width: 0;
+}
+
+.filter-scroll-hint {
+  display: none;
+}
+
+#confederationFilters .sidebar-item {
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  text-align: start;
+}
+
+#confederationFilters .sidebar-item:hover,
+#confederationFilters .sidebar-item.active {
+  background: var(--accent-bg);
+}
+
+.match-card {
+  grid-template-columns: 90px minmax(0, 1fr) 110px minmax(0, 1fr) 90px;
+}
+
+.team {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.match-score {
+  white-space: nowrap;
+}
+
+.league-header,
+.panel-title {
+  overflow-wrap: anywhere;
+}
+
+#tabPanel {
+  overflow-x: auto;
+}
+
+@media (max-width: 1100px) {
   .page-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) 260px;
+  }
+  .left-sidebar {
+    grid-column: 1 / -1;
+    padding: 12px;
+  }
+  .filter-scroll-hint {
+    display: block;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    margin-bottom: 6px;
+  }
+  #confederationFilters {
+    flex-direction: row;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    padding-bottom: 4px;
+  }
+  #confederationFilters li {
+    flex: 0 0 auto;
+  }
+  #confederationFilters .sidebar-item {
+    white-space: nowrap;
   }
   .header-inner {
     height: auto;
     padding: 10px 0;
     flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  .header-inner .main-nav {
+    order: 3;
+    width: 100%;
+  }
+  .header-controls {
+    margin-inline-start: auto;
+  }
+}
+
+@media (max-width: 820px) {
+  .page-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .site-header {
+    position: static;
+  }
+  .brand-logo {
+    flex: 1 1 120px;
+    min-width: 0;
+    white-space: normal;
+    font-size: 0.9rem;
+    line-height: 1.25;
+  }
+  .brand-icon {
+    flex-shrink: 0;
+  }
+  .btn,
+  .nav-link,
+  .control-select {
+    min-height: 44px;
+  }
+  .nav-link {
+    display: inline-flex;
+    align-items: center;
+  }
+  .search-input,
+  input,
+  select,
+  textarea {
+    font-size: 16px;
   }
   .match-card {
-    grid-template-columns: 1fr auto 1fr;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     gap: 8px;
   }
   .match-status,
@@ -25,5 +127,11 @@
     grid-column: 1 / -1;
     flex-direction: row;
     justify-content: space-between;
+  }
+}
+
+@media (max-height: 500px) {
+  .site-header {
+    position: static;
   }
 }

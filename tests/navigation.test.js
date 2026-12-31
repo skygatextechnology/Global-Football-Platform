@@ -23,3 +23,14 @@ test("public headers link to the landing page and matches dashboard", async () =
     assert.ok(links.some(([, attrs, text]) => attrs.includes(`href="${prefix}matches.html"`) && text.trim() === "Dashboard"), `${file} has a Dashboard link`);
   }
 });
+
+test("region filters are keyboard-operable buttons with an initial selection", async () => {
+  const html = await readFile(new URL("../matches.html", import.meta.url), "utf8");
+  const filters = html.match(/<ul class="sidebar-list" id="confederationFilters">([\s\S]*?)<\/ul>/)?.[1];
+  assert.ok(filters);
+  const items = [...filters.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((match) => match[1]);
+  assert.ok(items.length > 1);
+  assert.ok(items.every((item) => /<button\b[^>]*type="button"[^>]*aria-pressed="(?:true|false)"/.test(item)));
+  assert.match(items[0], /data-confederation="all" aria-pressed="true"/);
+  assert.ok(items.slice(1).every((item) => item.includes('aria-pressed="false"')));
+});

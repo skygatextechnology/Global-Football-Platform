@@ -280,22 +280,16 @@ async function bootstrap() {
   const initialLang = getSavedLanguage(APP_CONFIG.defaultLanguage);
   if (langSelect) langSelect.value = initialLang;
 
-  await loadLanguage(initialLang, { version: "navigation-v1" });
+  await loadLanguage(initialLang, { version: "mobile-v1" });
   renderCurrentDate();
   renderStandings();
   refreshStandings();
   standingsTimer = setInterval(refreshStandings, 60 * 1000);
-  await refreshMatches();
-
-  unsubscribeRealtime = await subscribeToLiveMatchUpdates(() => {
-    refreshMatches();
-  });
-  refreshTimer = setInterval(refreshMatches, APP_CONFIG.matchRefreshIntervalMs);
 
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
 
   langSelect?.addEventListener("change", async (e) => {
-    await loadLanguage(e.target.value, { version: "navigation-v1" });
+    await loadLanguage(e.target.value, { version: "mobile-v1" });
     renderCurrentDate();
     renderMatches();
     renderStandings();
@@ -313,22 +307,15 @@ async function bootstrap() {
     });
   });
 
-  document.querySelectorAll("[data-confederation]").forEach((btn) => {
+  document.querySelectorAll("[data-confederation], [data-country]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-confederation], [data-country]").forEach((item) => item.classList.remove("active"));
-      btn.classList.add("active");
-      selectedConfederation = btn.getAttribute("data-confederation");
-      selectedCountry = "";
-      renderMatches();
-    });
-  });
-
-  document.querySelectorAll("[data-country]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-confederation], [data-country]").forEach((item) => item.classList.remove("active"));
-      btn.classList.add("active");
-      selectedConfederation = "all";
-      selectedCountry = btn.getAttribute("data-country");
+      document.querySelectorAll("[data-confederation], [data-country]").forEach((item) => {
+        const selected = item === btn;
+        item.classList.toggle("active", selected);
+        item.setAttribute("aria-pressed", String(selected));
+      });
+      selectedConfederation = btn.getAttribute("data-confederation") || "all";
+      selectedCountry = btn.getAttribute("data-country") || "";
       renderMatches();
     });
   });
@@ -338,6 +325,12 @@ async function bootstrap() {
     syncUrlParams({ filter: currentFilter, q: searchQuery });
     renderMatches();
   });
+
+  await refreshMatches();
+  unsubscribeRealtime = await subscribeToLiveMatchUpdates(() => {
+    refreshMatches();
+  });
+  refreshTimer = setInterval(refreshMatches, APP_CONFIG.matchRefreshIntervalMs);
 }
 
 window.addEventListener("beforeunload", () => {
