@@ -137,7 +137,7 @@ async function bootstrap() {
   if (langSelect) langSelect.value = lang;
   const params = new URLSearchParams(window.location.search);
   const decades = buildDecades(APP_CONFIG.historyStartYear);
-  activeDecade = decades.find((decade) => decade.label === params.get("decade"))?.label || decades[0].label;
+  activeDecade = decades.find((decade) => decade.label === params.get("decade"))?.label || decades[decades.length - 1].label;
   renderDecadeButtons();
 
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
