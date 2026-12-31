@@ -111,7 +111,7 @@ async function bootstrap() {
   const langSelect = document.getElementById("languageSelect");
   const lang = getSavedLanguage(APP_CONFIG.defaultLanguage);
   if (langSelect) langSelect.value = lang;
-  await loadLanguage(lang);
+  await loadLanguage(lang, { version: "navigation-v1" });
 
   await refreshLive(true);
   restartPolling();
@@ -126,7 +126,7 @@ async function bootstrap() {
 
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
   langSelect?.addEventListener("change", async (e) => {
-    await loadLanguage(e.target.value);
+    await loadLanguage(e.target.value, { version: "navigation-v1" });
     renderLiveFeed();
   });
 

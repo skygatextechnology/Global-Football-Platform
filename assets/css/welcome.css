@@ -208,7 +208,7 @@ h1 span { display: block; color: #e8c78b; }
       #091522;
   }
   .welcome-header, .welcome-main, .welcome-footer { width: calc(100% - 40px); }
-  .welcome-header { padding-block: 20px; }
+  .welcome-header { padding-block: 20px; flex-wrap: wrap; row-gap: 12px; }
   .header-link { font-size: .75rem; }
   .header-actions { gap: 10px; }
   .welcome-main { padding-block: 200px 48px; }

@@ -7,7 +7,7 @@
   <meta name="description" content="Explore football scores, fixtures and results from around the world, with historical match records on Global Football Platform." />
   <title>Global Football Platform — The World’s Game, Connected</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./assets/css/welcome.css" />
+  <link rel="stylesheet" href="./assets/css/welcome.css?v=navigation-v1" />
   <script>
     const params = new URLSearchParams(window.location.search);
     if (params.has("filter") || params.has("q") || ["#live", "#countries", "#leagues"].includes(window.location.hash)) {
@@ -29,7 +29,8 @@
           <option value="fr">FR</option>
           <option value="de">DE</option>
         </select>
-        <a class="header-link" href="./matches.html"><span data-i18n="welcome_explore_matches">Explore matches</span> <span aria-hidden="true">↗</span></a>
+        <a class="header-link" href="./index.html" aria-current="page" data-i18n="nav_home">Home</a>
+        <a class="header-link" href="./matches.html" data-i18n="nav_dashboard">Dashboard</a>
       </div>
     </header>
 
@@ -62,6 +63,6 @@
       </div>
     </footer>
   </div>
-  <script type="module" src="./assets/js/welcome.js"></script>
+  <script type="module" src="./assets/js/welcome.js?v=navigation-v1"></script>
 </body>
 </html>

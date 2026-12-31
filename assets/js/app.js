@@ -280,7 +280,7 @@ async function bootstrap() {
   const initialLang = getSavedLanguage(APP_CONFIG.defaultLanguage);
   if (langSelect) langSelect.value = initialLang;
 
-  await loadLanguage(initialLang, { version: "standings-v1" });
+  await loadLanguage(initialLang, { version: "navigation-v1" });
   renderCurrentDate();
   renderStandings();
   refreshStandings();
@@ -295,7 +295,7 @@ async function bootstrap() {
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
 
   langSelect?.addEventListener("change", async (e) => {
-    await loadLanguage(e.target.value, { version: "standings-v1" });
+    await loadLanguage(e.target.value, { version: "navigation-v1" });
     renderCurrentDate();
     renderMatches();
     renderStandings();

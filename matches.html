@@ -26,7 +26,8 @@
       </a>
 
       <nav class="main-nav" aria-label="Main navigation">
-        <a href="./live.html" class="nav-link active" data-i18n="nav_live">Live</a>
+        <a href="./index.html" class="nav-link" data-i18n="nav_home">Home</a>
+        <a href="./matches.html" class="nav-link active" aria-current="page" data-i18n="nav_dashboard">Dashboard</a>
         <a href="./countries.html" class="nav-link" data-i18n="nav_countries">Countries</a>
         <a href="./leagues.html" class="nav-link" data-i18n="nav_leagues">Leagues</a>
         <a href="./history.html" class="nav-link" data-i18n="nav_history">History</a>
@@ -87,6 +88,7 @@
           <button class="btn btn-primary" data-filter="finished" data-i18n="filter_finished">Finished</button>
           <button class="btn" data-filter="live" data-i18n="filter_live">Live Now</button>
           <button class="btn" data-filter="upcoming" data-i18n="filter_upcoming">Upcoming</button>
+          <a class="btn" href="./live.html" data-i18n="nav_live_center">Live Center</a>
         </div>
 
         <div id="matchesContainer"></div>
@@ -130,6 +132,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./assets/js/app.js?v=standings-v1"></script>
+  <script type="module" src="./assets/js/app.js?v=navigation-v1"></script>
 </body>
 </html>
