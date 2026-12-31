@@ -38,6 +38,10 @@ deno.serve(async (request) => {
   let endpoint: string;
   if (mode === "live") {
     endpoint = "https://v3.football.api-sports.io/fixtures?live=all";
+  } else if (mode === "countries") {
+    endpoint = "https://v3.football.api-sports.io/countries";
+  } else if (mode === "leagues") {
+    endpoint = "https://v3.football.api-sports.io/leagues";
   } else if (mode === "finished") {
     const responses = await Promise.all(
       [finishedFromDate, todayDate].map(async (dateValue) => {
