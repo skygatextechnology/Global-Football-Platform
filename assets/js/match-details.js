@@ -1,7 +1,7 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
-import { DEMO_MATCHES } from "./match-service.js";
-import { formatScore } from "./utils.js";
+import { DEMO_MATCHES, fetchMatches } from "./match-service.js";
+import { formatKickoffTime, formatMatchDate, formatScore } from "./utils.js";
 
 const UNAVAILABLE_TEXT = "Data unavailable";
 
@@ -16,6 +16,10 @@ function renderMatchHeader(match) {
   document.getElementById("awayTeamName").textContent = match.away;
   document.getElementById("matchScore").textContent = formatScore(match.homeScore, match.awayScore, match.status);
   document.getElementById("matchStatus").textContent = `${match.status.toUpperCase()} ${match.minute || ""}`.trim();
+  const kickoffDate = match.kickoffAt ? formatMatchDate(match.kickoffAt) : "";
+  const kickoffTime = match.kickoffAt ? formatKickoffTime(match.kickoffAt) : match.time || "";
+  document.getElementById("matchDate").textContent =
+    kickoffDate || kickoffTime ? `${kickoffDate}${kickoffDate && kickoffTime ? " · " : ""}${kickoffTime}` : UNAVAILABLE_TEXT;
 }
 
 function renderTabContent(tab, match) {
@@ -27,6 +31,7 @@ function renderTabContent(tab, match) {
       <p><strong>Home Team:</strong> ${match.home}</p>
       <p><strong>Away Team:</strong> ${match.away}</p>
       <p><strong>Status:</strong> ${match.status}</p>
+      <p><strong>Kickoff:</strong> ${match.kickoffAt ? `${formatMatchDate(match.kickoffAt)} · ${formatKickoffTime(match.kickoffAt)}` : UNAVAILABLE_TEXT}</p>
       <p><strong>Stadium:</strong> ${UNAVAILABLE_TEXT}</p>
       <p><strong>Referee:</strong> ${UNAVAILABLE_TEXT}</p>
     `;
@@ -37,12 +42,23 @@ function renderTabContent(tab, match) {
   panel.innerHTML = `<p style="color:var(--text-secondary);">${UNAVAILABLE_TEXT} for this match record.</p>`;
 }
 
-function bootstrap() {
+async function bootstrap() {
   initTheme(APP_CONFIG.defaultTheme);
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
 
   const id = getMatchId();
-  const match = DEMO_MATCHES.find((m) => m.id === id) || DEMO_MATCHES[0];
+  const result = await fetchMatches();
+  const match = result.matches.find((m) => m.id === id) ||
+    DEMO_MATCHES.find((m) => m.id === id) ||
+    result.matches[0];
+
+  if (!match) {
+    document.getElementById("matchCompetition").textContent = UNAVAILABLE_TEXT;
+    document.getElementById("matchStatus").textContent = UNAVAILABLE_TEXT;
+    document.getElementById("tabPanel").innerHTML = `<p>${UNAVAILABLE_TEXT} for this match record.</p>`;
+    return;
+  }
+
   renderMatchHeader(match);
   renderTabContent("overview", match);
 
