@@ -45,18 +45,28 @@ function getMatchConfederation(match) {
   const country = String(match.country || "").trim();
   const aliases = {
     "USA": "United States",
-    "Korea DPR": "Korea Republic",
+    "United-States": "United States",
+    "Northern-Ireland": "Northern Ireland",
     "South Korea": "Korea Republic",
-    "South Africa": "South Africa",
+    "Korea DPR": "Korea Republic",
+    "Saudi-Arabia": "Saudi Arabia",
+    "United-Arab-Emirates": "United Arab Emirates",
+    "Hong-Kong": "China",
+    "Trinidad-And-Tobago": "Trinidad and Tobago",
     "Czechia": "Czech Republic",
     "Türkiye": "Turkey",
-    "Hong Kong": "China",
-    "DR Congo": "CAF",
-    "Ivory Coast": "CAF",
-    "Côte d'Ivoire": "CAF"
+    "Congo-DR": "DR Congo",
+    "Ivory Coast": "Ivory Coast",
+    "Côte d'Ivoire": "Ivory Coast"
   };
   const normalized = aliases[country] || country;
   if (COUNTRY_CONFEDERATIONS[normalized]) return COUNTRY_CONFEDERATIONS[normalized];
+  if (["Algeria", "Cameroon", "Congo", "DR Congo", "Egypt", "Gambia", "Mauritania",
+    "Morocco", "Rwanda", "Sudan", "Tanzania", "Uganda", "Zambia", "Ivory Coast"].includes(normalized)) return "CAF";
+  if (["Australia", "Cambodia", "China", "Hong Kong", "Iraq", "Jordan", "Malaysia",
+    "Oman", "Saudi Arabia", "Thailand", "United Arab Emirates"].includes(normalized)) return "AFC";
+  if (["Trinidad and Tobago"].includes(normalized)) return "CONCACAF";
+  if (["Israel"].includes(normalized)) return "UEFA";
   if (normalized === "CAF") return "CAF";
   return "other";
 }
