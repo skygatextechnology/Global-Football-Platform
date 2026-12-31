@@ -5,9 +5,10 @@ export function getSavedLanguage(fallback = "en") {
   return localStorage.getItem(LANG_KEY) || fallback;
 }
 
-export async function loadLanguage(lang = "en") {
+export async function loadLanguage(lang = "en", { version = "" } = {}) {
   try {
-    const res = await fetch(`./assets/locales/${lang}.json`);
+    const suffix = version ? `?v=${encodeURIComponent(version)}` : "";
+    const res = await fetch(`./assets/locales/${lang}.json${suffix}`);
     if (!res.ok) throw new Error(`Missing locale: ${lang}`);
     activeDict = await res.json();
     localStorage.setItem(LANG_KEY, lang);

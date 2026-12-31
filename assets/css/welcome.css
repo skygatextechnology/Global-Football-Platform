@@ -1,0 +1,228 @@
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", Arial, sans-serif;
+  background: #091522;
+  color: #fff;
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; }
+
+a { color: inherit; }
+
+a:focus-visible {
+  outline: 3px solid #f6c465;
+  outline-offset: 5px;
+}
+
+.welcome-page {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background:
+    linear-gradient(90deg, rgba(5, 15, 27, .96) 0%, rgba(5, 15, 27, .88) 33%, rgba(5, 15, 27, .3) 68%, rgba(5, 15, 27, .18) 100%),
+    linear-gradient(0deg, rgba(5, 15, 27, .94), transparent 34%),
+    url("../images/global-football-welcome.jpeg") center center / cover no-repeat;
+}
+
+[dir="rtl"] .welcome-page {
+  background:
+    linear-gradient(270deg, rgba(5, 15, 27, .96) 0%, rgba(5, 15, 27, .88) 33%, rgba(5, 15, 27, .3) 68%, rgba(5, 15, 27, .18) 100%),
+    linear-gradient(0deg, rgba(5, 15, 27, .94), transparent 34%),
+    url("../images/global-football-welcome.jpeg") center center / cover no-repeat;
+}
+
+.welcome-header,
+.welcome-footer {
+  width: min(100% - 112px, 1440px);
+  margin-inline: auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+}
+
+.welcome-header { padding-block: 28px; }
+.header-actions { display: flex; align-items: center; gap: 20px; }
+.language-select {
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, .4);
+  border-radius: 4px;
+  background: #101f30;
+  color: #fff;
+  font: inherit;
+  font-size: .75rem;
+}
+.language-select:focus-visible { outline: 3px solid #f6c465; outline-offset: 3px; }
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: #fff;
+  font-size: .75rem;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-decoration: none;
+}
+
+.wordmark small {
+  display: block;
+  margin-top: 3px;
+  color: #d3b479;
+  font-size: .58rem;
+  letter-spacing: .3em;
+}
+
+.wordmark-icon {
+  width: 43px;
+  height: 43px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(241, 201, 127, .5);
+  border-radius: 50%;
+  background: rgba(5, 15, 27, .65);
+  font-size: 1.15rem;
+  letter-spacing: 0;
+}
+
+.header-link {
+  color: #fff;
+  font-size: .8rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.header-link span:last-child,
+.contact-links span { margin-left: 6px; color: #e6bd77; }
+
+.welcome-main {
+  width: min(100% - 112px, 1440px);
+  margin: auto;
+  padding-block: 64px 76px;
+}
+
+.welcome-content { max-width: 610px; }
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 23px;
+  color: #e5c486;
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .22em;
+}
+
+.eyebrow > span:first-child {
+  width: 26px;
+  height: 1px;
+  background: #e5c486;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(2.9rem, 5.7vw, 5.5rem);
+  line-height: 1.02;
+  letter-spacing: -.055em;
+  text-wrap: balance;
+}
+
+h1 span { display: block; color: #e8c78b; }
+
+.intro {
+  margin: 23px 0 0;
+  color: #f5f7fa;
+  font-size: clamp(1.05rem, 1.6vw, 1.3rem);
+  font-weight: 600;
+}
+
+.description {
+  max-width: 480px;
+  margin: 15px 0 0;
+  color: #d4dce6;
+  font-size: 1rem;
+  line-height: 1.75;
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 30px;
+}
+
+.button {
+  min-height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: 14px 21px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font-size: .86rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color .2s ease, border-color .2s ease;
+}
+
+.button-primary { background: #e9c587; color: #101a26; }
+.button-primary:hover { background: #f6d79d; }
+.button-secondary { border-color: rgba(255, 255, 255, .45); background: rgba(6, 18, 30, .65); color: #fff; }
+.button-secondary:hover { border-color: #e9c587; background: rgba(6, 18, 30, .9); }
+
+.welcome-features {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin-top: 37px;
+  color: #d0dbe4;
+  font-size: .74rem;
+  font-weight: 600;
+}
+
+.welcome-features span { display: inline-flex; align-items: center; gap: 8px; }
+.welcome-features i { width: 7px; height: 7px; border-radius: 50%; background: #58db9a; }
+
+.welcome-footer {
+  padding-block: 22px 26px;
+  border-top: 1px solid rgba(255, 255, 255, .22);
+}
+
+.developer-credit { display: grid; gap: 5px; }
+.developer-credit span { color: #c3ceda; font-size: .6rem; font-weight: 700; letter-spacing: .14em; }
+.developer-credit strong { font-size: .9rem; }
+.contact-links { display: flex; flex-wrap: wrap; gap: 12px 26px; }
+.contact-links a { color: #e4e9ef; font-size: .8rem; text-decoration: none; }
+.contact-links a:hover, .header-link:hover { text-decoration: underline; }
+
+@media (max-width: 700px) {
+  .welcome-page, [dir="rtl"] .welcome-page {
+    background:
+      linear-gradient(180deg, rgba(5, 15, 27, .38) 0, rgba(5, 15, 27, .55) 165px, rgba(5, 15, 27, .98) 370px, #091522 480px),
+      url("../images/global-football-welcome.jpeg") center top / auto 430px no-repeat,
+      #091522;
+  }
+  .welcome-header, .welcome-main, .welcome-footer { width: calc(100% - 40px); }
+  .welcome-header { padding-block: 20px; }
+  .header-link { font-size: .75rem; }
+  .header-actions { gap: 10px; }
+  .welcome-main { padding-block: 200px 48px; }
+  .eyebrow { margin-bottom: 18px; }
+  .welcome-footer { align-items: flex-start; flex-direction: column; gap: 18px; }
+}
+
+@media (max-width: 380px) {
+  .wordmark { font-size: .65rem; }
+  .wordmark-icon { width: 38px; height: 38px; }
+  .header-link { font-size: .7rem; }
+  .welcome-actions { flex-direction: column; align-items: stretch; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button { transition: none; }
+}

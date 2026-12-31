@@ -1,5 +1,7 @@
 # Global Football Platform
 
+The welcome page is at `index.html`; its **Enter website** button opens the match feed at `matches.html`. Existing home links containing match search or filter parameters continue to open the match feed.
+
 Worldwide football live scores, daily fixtures, standings, and historical archive (1960–present) built with HTML5, CSS3, Vanilla ES6+ JavaScript, Supabase PostgreSQL, and Cloudflare Pages.
 
 ## Quick Commands (Windows 11 PowerShell)

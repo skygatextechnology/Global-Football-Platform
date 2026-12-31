@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Football Matches — Global Football Platform</title>
+  <meta name="description" content="Worldwide live football scores, daily fixtures, standings, and historical football archive from 1960 to present." />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./assets/css/variables.css" />
+  <link rel="stylesheet" href="./assets/css/global.css" />
+  <link rel="stylesheet" href="./assets/css/header.css" />
+  <link rel="stylesheet" href="./assets/css/homepage.css" />
+  <link rel="stylesheet" href="./assets/css/matches.css" />
+  <link rel="stylesheet" href="./assets/css/responsive.css" />
+  <link rel="stylesheet" href="./assets/css/rtl.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="./index.html" class="brand-logo">
+        <span class="brand-icon">⚽</span>
+        <span data-i18n="brand">Global Football Platform</span>
+      </a>
+
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="./live.html" class="nav-link active" data-i18n="nav_live">Live</a>
+        <a href="./countries.html" class="nav-link" data-i18n="nav_countries">Countries</a>
+        <a href="./leagues.html" class="nav-link" data-i18n="nav_leagues">Leagues</a>
+        <a href="./history.html" class="nav-link" data-i18n="nav_history">History</a>
+      </nav>
+
+      <div class="header-controls">
+        <select id="languageSelect" class="control-select" aria-label="Language">
+          <option value="en">EN</option>
+          <option value="ar">AR</option>
+          <option value="fr">FR</option>
+          <option value="de">DE</option>
+        </select>
+        <button id="themeToggleBtn" class="btn" type="button">☀️ Light</button>
+      </div>
+    </div>
+
+    <div class="sub-toolbar">
+      <div class="container toolbar-inner">
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+          <span id="currentDateLabel"></span>
+          <span id="syncStatusLabel" style="color:var(--text-muted);"></span>
+        </div>
+        <div class="search-box">
+          <input
+            id="matchSearchInput"
+            type="search"
+            class="search-input"
+            data-i18n-placeholder="search_placeholder"
+            placeholder="Search teams, leagues, matches..."
+          />
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-grid">
+      <aside class="panel left-sidebar" id="countries">
+        <h2 class="panel-title" data-i18n="sidebar_countries">Countries &amp; Confederations</h2>
+        <ul class="sidebar-list" id="confederationFilters">
+          <li class="sidebar-item active" data-confederation="all"><span>🌐 All Countries</span><span></span></li>
+          <li class="sidebar-item" data-confederation="UEFA"><span>🌍 Europe (UEFA)</span><span></span></li>
+          <li class="sidebar-item" data-confederation="AFC"><span>🌏 Asia (AFC)</span><span></span></li>
+          <li class="sidebar-item" data-country="Australia"><span>🇦🇺 Australia</span><span></span></li>
+          <li class="sidebar-item" data-confederation="CAF"><span>🌍 Africa (CAF)</span><span></span></li>
+          <li class="sidebar-item" data-confederation="CONMEBOL"><span>🌎 Americas (CONMEBOL)</span><span></span></li>
+          <li class="sidebar-item" data-confederation="CONCACAF"><span>🌎 North America (CONCACAF)</span><span></span></li>
+          <li class="sidebar-item" data-confederation="OFC"><span>🌏 Oceania (OFC)</span><span></span></li>
+        </ul>
+      </aside>
+
+      <section id="live">
+        <div id="demoBanner" class="demo-banner" data-i18n="demo_notice">
+          Stage 5 Preview: Demonstration fallback active until Supabase &amp; server provider keys are configured.
+        </div>
+
+        <div class="filter-tabs">
+          <button class="btn btn-primary" data-filter="finished" data-i18n="filter_finished">Finished</button>
+          <button class="btn" data-filter="live" data-i18n="filter_live">Live Now</button>
+          <button class="btn" data-filter="upcoming" data-i18n="filter_upcoming">Upcoming</button>
+        </div>
+
+        <div id="matchesContainer"></div>
+
+      </section>
+
+      <aside class="panel" id="leagues">
+        <h2 class="panel-title" data-i18n="sidebar_featured">Featured Competitions</h2>
+        <ul class="sidebar-list" style="margin-bottom:20px;">
+          <li class="sidebar-item"><span>Premier League</span><span>ENG</span></li>
+          <li class="sidebar-item"><span>La Liga</span><span>ESP</span></li>
+          <li class="sidebar-item"><span>Bundesliga</span><span>GER</span></li>
+          <li class="sidebar-item"><span>UEFA Champions League</span><span>EUR</span></li>
+          <li class="sidebar-item"><span>FIFA World Cup</span><span>INT</span></li>
+        </ul>
+
+        <h3 class="panel-title" data-i18n="sidebar_standings">Sample Standings</h3>
+        <table class="standings-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Club</th>
+              <th>P</th>
+              <th>Pts</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td>Arsenal</td><td>18</td><td>42</td></tr>
+            <tr><td>2</td><td>Liverpool</td><td>18</td><td>40</td></tr>
+            <tr><td>3</td><td>Man City</td><td>18</td><td>37</td></tr>
+          </tbody>
+        </table>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span data-i18n="footer_note">Global Football Platform — All rights reserved.</span>
+      <span>1960–Present</span>
+      <span>Data from <a href="https://www.openligadb.de/">OpenLigaDB</a>, licensed under <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>.</span>
+      <span>Additional match data: <a href="https://sportapi.ai/">SportAPI</a>.</span>
+    </div>
+  </footer>
+
+  <script type="module" src="./assets/js/app.js?v=sportapi-v1"></script>
+</body>
+</html>

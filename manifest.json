@@ -2,7 +2,7 @@
   "name": "Global Football Platform",
   "short_name": "GlobalFootball",
   "description": "Worldwide live football scores and historical archive from 1960 to present.",
-  "start_url": "/index.html",
+  "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0b1220",
   "theme_color": "#16a34a"
