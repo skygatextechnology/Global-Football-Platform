@@ -4,6 +4,49 @@ import { getSupabaseClient } from "./supabase-client.js";
 const TOURNAMENT_HISTORY_START = 1960;
 const TOURNAMENT_HISTORY_END = 1999;
 let tournamentArchivePromise;
+const apiFootballHistoryCache = new Map();
+
+async function fetchApiFootballHistory({ year, country, competition }) {
+  const competitionName = competition.trim();
+  const cacheKey = [year, country?.trim().toLowerCase() || "", competitionName.toLowerCase()].join("|");
+  if (apiFootballHistoryCache.has(cacheKey)) return apiFootballHistoryCache.get(cacheKey);
+
+  const url = new URL(`${APP_CONFIG.supabaseUrl}/functions/v1/football-feed`);
+  url.searchParams.set("mode", "history");
+  url.searchParams.set("season", year);
+  url.searchParams.set("competition", competitionName);
+  if (country?.trim()) url.searchParams.set("country", country.trim());
+
+  const response = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${APP_CONFIG.supabaseAnonKey}`,
+      apikey: APP_CONFIG.supabaseAnonKey
+    }
+  });
+  const payload = await response.json();
+  if (!response.ok) {
+    const details = payload.details ? ` ${JSON.stringify(payload.details)}` : "";
+    throw new Error(`${payload.error || `API-Football history request failed (${response.status}).`}${details}`);
+  }
+
+  const records = (payload.response || []).map((item) => ({
+    id: `api-football-${item.fixture?.id}`,
+    match_date: item.fixture?.date?.slice(0, 10) || null,
+    status: "finished",
+    competitions: {
+      name_en: item.league?.name || competitionName,
+      countries: { name_en: item.league?.country || country || "International" }
+    },
+    home_team: { name_en: item.teams?.home?.name || "TBD" },
+    away_team: { name_en: item.teams?.away?.name || "TBD" },
+    match_scores: [{
+      home_fulltime: item.goals?.home ?? null,
+      away_fulltime: item.goals?.away ?? null
+    }]
+  }));
+  apiFootballHistoryCache.set(cacheKey, records);
+  return records;
+}
 
 async function fetchOpenLigaHistory({ decade, year }) {
   const [startStr, endStr] = String(decade || "").split("–");
@@ -155,18 +198,42 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
   }
   const tournamentRecords = await fetchTournamentHistory(dateRange);
   const finishedTournamentRecords = filterCompletedHistoryRecords(tournamentRecords, dateRange, filters);
+  let apiFootballRecords = [];
+  let apiFootballError = "";
+  if (year && competition?.trim()) {
+    try {
+      apiFootballRecords = filterCompletedHistoryRecords(
+        await fetchApiFootballHistory({ year, country, competition }),
+        dateRange,
+        filters
+      );
+    } catch (error) {
+      apiFootballError = error instanceof Error ? error.message : "Unknown API-Football error.";
+    }
+  }
+  const externalRecords = mergeRecords(finishedTournamentRecords, apiFootballRecords);
   const client = await getSupabaseClient();
   if (!client) {
-    if (finishedTournamentRecords.length > 0) {
+    if (externalRecords.length > 0) {
       return {
-        records: finishedTournamentRecords,
-        coverageNote: `OpenFootball CC0: ${finishedTournamentRecords.length} FIFA World Cup and UEFA European Championship results shown.`,
-        source: "openfootball"
+        records: externalRecords,
+        coverageNote: [
+          finishedTournamentRecords.length > 0
+            ? `OpenFootball CC0: ${finishedTournamentRecords.length} tournament results`
+            : "",
+          apiFootballRecords.length > 0 ? `API-Football: ${apiFootballRecords.length} results` : "",
+          apiFootballError ? `API-Football error: ${apiFootballError}` : ""
+        ].filter(Boolean).join("; "),
+        source: apiFootballRecords.length > 0 ? "api-football" : "openfootball"
       };
     }
     return {
       records: [],
-      coverageNote: "Data unavailable - connect Supabase to load additional historical matches.",
+      coverageNote: apiFootballError
+        ? `API-Football history unavailable: ${apiFootballError}`
+        : year && competition
+          ? "API-Football returned no completed fixtures for this competition and year; historical coverage varies by league."
+          : "Enter a specific year and competition to request available API-Football history.",
       source: "unconfigured"
     };
   }
@@ -190,11 +257,11 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
 
   const { data, error } = await query;
   if (error || !data) {
-    if (finishedTournamentRecords.length > 0) {
+    if (externalRecords.length > 0) {
       return {
-        records: finishedTournamentRecords,
-        coverageNote: `OpenFootball CC0: ${finishedTournamentRecords.length} FIFA World Cup and UEFA European Championship results shown. Supabase query failed: ${error?.message || "no data returned"}.`,
-        source: "openfootball"
+        records: externalRecords,
+        coverageNote: `Historical results shown from available external sources. Supabase query failed: ${error?.message || "no data returned"}.${apiFootballError ? ` API-Football error: ${apiFootballError}` : ""}`,
+        source: apiFootballRecords.length > 0 ? "api-football" : "openfootball"
       };
     }
     const openLigaRecords = filterCompletedHistoryRecords(
@@ -205,7 +272,7 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
     if (openLigaRecords.length > 0) {
       return {
         records: openLigaRecords,
-        coverageNote: `OpenLigaDB: ${openLigaRecords.length} Bundesliga records shown.`,
+        coverageNote: `OpenLigaDB: ${openLigaRecords.length} Bundesliga records shown.${apiFootballError ? ` API-Football error: ${apiFootballError}` : ""}`,
         source: "openligadb"
       };
     }
@@ -217,7 +284,7 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
   }
 
   const supabaseRecords = filterCompletedHistoryRecords(data, dateRange, filters);
-  const filtered = mergeRecords(supabaseRecords, finishedTournamentRecords);
+  const filtered = mergeRecords(supabaseRecords, finishedTournamentRecords, apiFootballRecords);
 
   if (filtered.length === 0) {
     const openLigaRecords = filterCompletedHistoryRecords(
@@ -228,7 +295,7 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
     if (openLigaRecords.length > 0) {
       return {
         records: openLigaRecords,
-        coverageNote: `OpenLigaDB: ${openLigaRecords.length} Bundesliga records shown.`,
+        coverageNote: `OpenLigaDB: ${openLigaRecords.length} Bundesliga records shown.${apiFootballError ? ` API-Football error: ${apiFootballError}` : ""}`,
         source: "openligadb"
       };
     }
@@ -239,12 +306,22 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
   if (finishedTournamentRecords.length > 0) {
     sourceNotes.push(`${finishedTournamentRecords.length} OpenFootball CC0 World Cup and UEFA Euro records`);
   }
+  if (apiFootballRecords.length > 0) sourceNotes.push(`${apiFootballRecords.length} API-Football results`);
+  if (apiFootballError) sourceNotes.push(`API-Football error: ${apiFootballError}`);
 
   return {
     records: filtered,
     coverageNote: filtered.length === 0
-      ? "No verified records for these filters. The imported archive includes available FIFA World Cup and UEFA European Championship results from 1960–1999."
+      ? apiFootballError
+        ? `No verified results found. API-Football error: ${apiFootballError}`
+        : year && competition
+          ? "No completed API-Football fixtures found for this competition and year; historical coverage depends on the league."
+          : "Enter a specific year and competition to request available API-Football history."
       : `${sourceNotes.join("; ")} shown.`,
-    source: finishedTournamentRecords.length > 0 ? "supabase+openfootball" : "supabase"
+    source: apiFootballRecords.length > 0
+      ? "supabase+api-football"
+      : finishedTournamentRecords.length > 0
+        ? "supabase+openfootball"
+        : "supabase"
   };
 }
