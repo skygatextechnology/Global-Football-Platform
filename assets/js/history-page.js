@@ -2,7 +2,7 @@ import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
 import { escapeHtml } from "./utils.js?v=sportapi-v1";
-import { findClubBadge, findNationalFlag } from "./history-team-images.js?v=history-images-v1";
+import { getTeamImageUrl, loadTeamBadgeDirectory } from "./history-team-images.js?v=dashboard-images-v1";
 import {
   buildDecades,
   fetchHistoricalRecords,
@@ -18,9 +18,8 @@ const RESULTS_PER_PAGE = 100;
 
 function teamImage(team, competition) {
   const name = team?.name_en || "";
-  const url = findNationalFlag(competition?.name_en, name) ||
-    findClubBadge(badgeDirectory, competition?.countries?.name_en, name);
-  return url ? `<img class="history-team-image" src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : "";
+  const url = getTeamImageUrl(badgeDirectory, { name, competition: competition?.name_en, country: competition?.countries?.name_en });
+  return url ? `<img class="team-image" src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : "";
 }
 
 function renderDecadeButtons() {
@@ -131,7 +130,7 @@ function renderArchiveResults() {
     `
     : "";
   listEl.innerHTML = `${pagination}${matchCards}${pagination}`;
-  listEl.querySelectorAll(".history-team-image").forEach((image) => {
+  listEl.querySelectorAll(".team-image").forEach((image) => {
     image.addEventListener("error", () => { image.hidden = true; });
   });
   listEl.querySelectorAll("[data-page]").forEach((button) => {
@@ -161,13 +160,8 @@ async function bootstrap() {
     event.preventDefault();
     loadArchive();
   });
-  fetch(new URL("../data/team-badges.json", import.meta.url))
-    .then((response) => {
-      if (!response.ok) throw new Error(`Team badge directory HTTP ${response.status}`);
-      return response.json();
-    })
+  loadTeamBadgeDirectory()
     .then((directory) => {
-      if (!directory.countries || typeof directory.countries !== "object") throw new Error("Invalid team badge directory");
       badgeDirectory = directory;
       if (archiveRecords.length) renderArchiveResults();
     })

@@ -1,0 +1,23 @@
+.team-image {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  object-fit: contain;
+}
+
+.team-image[hidden],
+.team-badge[hidden] {
+  display: none;
+}
+
+.standings-team {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.standings-team .team-image {
+  width: 20px;
+  height: 20px;
+  flex-basis: 20px;
+}

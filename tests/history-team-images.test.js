@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findClubBadge, findNationalFlag } from "../assets/js/history-team-images.js";
+import { findClubBadge, findNationalFlag, getTeamImageUrl, safeTeamLogoUrl } from "../assets/js/history-team-images.js";
 
 test("matches a club badge only by an unambiguous team name and country", () => {
   const directory = { countries: {
@@ -22,4 +22,13 @@ test("uses flags for identifiable national teams, not club competitions or histo
   assert.equal(findNationalFlag("FIFA Club World Cup", "Brazil"), "");
   assert.equal(findNationalFlag("Premier League", "Brazil"), "");
   assert.equal(findNationalFlag("FIFA World Cup", "Soviet Union"), "");
+});
+
+test("prefers trusted provider badges and falls back without accepting unsafe URLs", () => {
+  const directory = { countries: { England: [{ names: ["Arsenal"], logo: "https://a.espncdn.com/arsenal.png" }] } };
+  const team = { name: "Arsenal", country: "England", competition: "Premier League" };
+  assert.equal(getTeamImageUrl(directory, { ...team, logo: "https://crests.football-data.org/57.png" }), "https://crests.football-data.org/57.png");
+  assert.equal(getTeamImageUrl(directory, { ...team, logo: "https://evil.example/crest.png" }), "https://a.espncdn.com/arsenal.png");
+  assert.equal(safeTeamLogoUrl("https://a.espncdn.com.evil.example/image.png"), "");
+  assert.equal(safeTeamLogoUrl("javascript:alert(1)"), "");
 });

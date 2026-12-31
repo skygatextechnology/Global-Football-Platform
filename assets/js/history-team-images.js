@@ -15,6 +15,36 @@ const FLAG_ALIASES = {
   usa: "us"
 };
 
+const LOGO_HOSTS = new Set([
+  "a.espncdn.com",
+  "assets.dfb.de",
+  "crests.football-data.org",
+  "i.imgur.com",
+  "media.api-sports.io",
+  "upload.wikimedia.org"
+]);
+
+export function safeTeamLogoUrl(value) {
+  if (typeof value !== "string") return "";
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && LOGO_HOSTS.has(url.hostname)
+      ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+export async function loadTeamBadgeDirectory() {
+  const response = await fetch(new URL("../data/team-badges.json", import.meta.url));
+  if (!response.ok) throw new Error(`Team badge directory HTTP ${response.status}`);
+  const directory = await response.json();
+  if (!directory.countries || typeof directory.countries !== "object" || Array.isArray(directory.countries)) {
+    throw new Error("Invalid team badge directory");
+  }
+  return directory;
+}
+
 function normalizedName(value) {
   return String(value || "").trim().toLocaleLowerCase("en").replace(/\s+/g, " ");
 }
@@ -47,4 +77,8 @@ export function findNationalFlag(competition, name) {
   const key = normalizedName(name);
   const code = FLAG_ALIASES[key] || countryCodes.get(key);
   return code ? `https://flagcdn.com/w40/${code}.png` : "";
+}
+
+export function getTeamImageUrl(directory, { name, country, competition, logo } = {}) {
+  return safeTeamLogoUrl(logo) || findNationalFlag(competition, name) || findClubBadge(directory, country, name);
 }

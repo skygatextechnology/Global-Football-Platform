@@ -38,8 +38,8 @@ test("normalizes ESPN Australian and Asian scoreboard fixtures", () => {
         date: "2026-12-30T08:40:00Z",
         competitions: [{
           competitors: [
-            { homeAway: "away", score: "3", team: { displayName: "Perth Glory FC", abbreviation: "PER" } },
-            { homeAway: "home", score: "1", team: { displayName: "Brisbane Roar FC", abbreviation: "BRI" } }
+            { homeAway: "away", score: "3", team: { displayName: "Perth Glory FC", abbreviation: "PER", logo: "https://a.espncdn.com/perth.png" } },
+            { homeAway: "home", score: "1", team: { displayName: "Brisbane Roar FC", abbreviation: "BRI", logo: "https://a.espncdn.com/brisbane.png" } }
           ],
           status: { type: { state: "post", completed: true } }
         }]
@@ -65,6 +65,8 @@ test("normalizes ESPN Australian and Asian scoreboard fixtures", () => {
   assert.equal(finished.status, "finished");
   assert.equal(finished.homeScore, 1);
   assert.equal(finished.awayScore, 3);
+  assert.equal(finished.homeLogo, "https://a.espncdn.com/brisbane.png");
+  assert.equal(finished.awayLogo, "https://a.espncdn.com/perth.png");
   assert.equal(scheduled.status, "scheduled");
   assert.equal(scheduled.homeScore, null);
   assert.equal(scheduled.awayScore, null);
@@ -76,8 +78,8 @@ test("normalizes football-data.org finished matches for the homepage", () => {
       id: 123,
       area: { name: "England" },
       competition: { name: "Premier League" },
-      homeTeam: { name: "Arsenal", tla: "ARS" },
-      awayTeam: { name: "Liverpool", tla: "LIV" },
+      homeTeam: { name: "Arsenal", tla: "ARS", crest: "https://crests.football-data.org/57.png" },
+      awayTeam: { name: "Liverpool", tla: "LIV", crest: "https://example.com/untrusted.png" },
       score: { fullTime: { home: 2, away: 1 } },
       status: "FINISHED",
       referees: [{ type: "REFEREE", name: "Jane Smith" }],
@@ -93,6 +95,8 @@ test("normalizes football-data.org finished matches for the homepage", () => {
     away: "Liverpool",
     homeCode: "ARS",
     awayCode: "LIV",
+    homeLogo: "https://crests.football-data.org/57.png",
+    awayLogo: "",
     homeScore: 2,
     awayScore: 1,
     status: "finished",
@@ -126,6 +130,8 @@ test("merges provider copies of a fixture and fills missing scores", () => {
       status: "finished",
       homeScore: 2,
       awayScore: 1,
+      homeLogo: "https://upload.wikimedia.org/bayern.png",
+      awayLogo: "https://upload.wikimedia.org/dortmund.png",
       kickoffAt: "2026-12-26T14:30:00Z"
     }]
   );
@@ -133,5 +139,7 @@ test("merges provider copies of a fixture and fills missing scores", () => {
   assert.equal(match.id, "football-data-123");
   assert.equal(match.homeScore, 2);
   assert.equal(match.awayScore, 1);
+  assert.equal(match.homeLogo, "https://upload.wikimedia.org/bayern.png");
+  assert.equal(match.awayLogo, "https://upload.wikimedia.org/dortmund.png");
   assert.deepEqual(match.sources, ["football-data.org", "openligadb"]);
 });

@@ -1,11 +1,12 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
-import { fetchMatches } from "./match-service.js?v=sportapi-v1";
+import { fetchMatches } from "./match-service.js?v=dashboard-images-v1";
 import { subscribeToLiveMatchUpdates } from "./live-service.js?v=regional-results-window";
 import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=sportapi-v1";
 import { getRouteParams, syncUrlParams } from "./router.js";
 import { fetchPremierLeagueStandings } from "./standings-service.js";
+import { getTeamImageUrl, loadTeamBadgeDirectory } from "./history-team-images.js?v=dashboard-images-v1";
 
 let allMatches = [];
 let currentFilter = "finished";
@@ -20,6 +21,23 @@ let standingsTimer = null;
 let standingsResult = null;
 let standingsFailed = false;
 let standingsRefreshInProgress = false;
+let badgeDirectory = null;
+
+function renderTeamBadge(name, code, country, competition, logo) {
+  const url = getTeamImageUrl(badgeDirectory, { name, country, competition, logo });
+  const fallback = `<span class="team-badge" data-badge-fallback${url ? " hidden" : ""}>${escapeHtml(code)}</span>`;
+  return url
+    ? `<img class="team-image" src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" />${fallback}`
+    : fallback;
+}
+
+function handleTeamImageError(event) {
+  const image = event.target;
+  if (!(image instanceof HTMLImageElement) || !image.classList.contains("team-image")) return;
+  image.hidden = true;
+  const fallback = image.nextElementSibling;
+  if (fallback?.hasAttribute("data-badge-fallback")) fallback.hidden = false;
+}
 
 const COUNTRY_CONFEDERATIONS = {
   "Albania": "UEFA", "Andorra": "UEFA", "Armenia": "UEFA", "Austria": "UEFA",
@@ -177,11 +195,11 @@ function renderMatches() {
             </div>
             <div class="team home">
               <span>${escapeHtml(m.home)}</span>
-              <span class="team-badge">${escapeHtml(m.homeCode)}</span>
+              ${renderTeamBadge(m.home, m.homeCode, m.country, m.competition, m.homeLogo)}
             </div>
             <div class="match-score">${escapeHtml(scoreText)}</div>
             <div class="team away">
-              <span class="team-badge">${escapeHtml(m.awayCode)}</span>
+              ${renderTeamBadge(m.away, m.awayCode, m.country, m.competition, m.awayLogo)}
               <span>${escapeHtml(m.away)}</span>
             </div>
             <div class="match-actions">
@@ -229,13 +247,16 @@ function renderStandings() {
 
   const rows = standingsResult?.data || [];
   table.hidden = rows.length === 0;
-  body.innerHTML = rows.map((row) => `
-    <tr>
-      <td>${row.position}</td>
-      <td>${escapeHtml(row.team)}</td>
-      <td>${row.played}</td>
-      <td>${row.points}</td>
-    </tr>`).join("");
+  body.innerHTML = rows.map((row) => {
+    const url = getTeamImageUrl(badgeDirectory, { name: row.team, country: "England", competition: "Premier League" });
+    return `
+      <tr>
+        <td>${row.position}</td>
+        <td><span class="standings-team">${url ? `<img class="team-image" src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ""}<span>${escapeHtml(row.team)}</span></span></td>
+        <td>${row.played}</td>
+        <td>${row.points}</td>
+      </tr>`;
+  }).join("");
 
   if (!rows.length) {
     status.textContent = standingsFailed
@@ -267,6 +288,19 @@ async function refreshStandings() {
 
 async function bootstrap() {
   initTheme(APP_CONFIG.defaultTheme);
+  document.getElementById("matchesContainer")?.addEventListener("error", handleTeamImageError, true);
+  document.getElementById("standingsRows")?.addEventListener("error", handleTeamImageError, true);
+  loadTeamBadgeDirectory()
+    .then((directory) => {
+      badgeDirectory = directory;
+      if (allMatches.length) renderMatches();
+      if (standingsResult) renderStandings();
+    })
+    .catch((error) => {
+      console.error("Unable to load team badges:", error);
+      const status = document.getElementById("teamImageStatus");
+      if (status) status.textContent = "Some team badges are unavailable.";
+    });
 
   const route = getRouteParams();
   currentFilter = route.filter === "all" ? "finished" : route.filter;

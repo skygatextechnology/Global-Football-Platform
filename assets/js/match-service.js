@@ -2,6 +2,7 @@ import { APP_CONFIG } from "./config.js";
 import { getSupabaseClient } from "./supabase-client.js";
 import { dedupedFetch } from "./cache-service.js";
 import { fetchOpenFootballHistoryYear } from "./history-service.js";
+import { safeTeamLogoUrl } from "./history-team-images.js?v=dashboard-images-v1";
 
 const OPEN_LIGA_DB_URL = "https://api.openligadb.de";
 const SUPABASE_FUNCTIONS_URL = "https://nwxqwsoquzwybtkuyhjz.supabase.co/functions/v1/football-feed";
@@ -60,6 +61,8 @@ export function normalizeFootballDataMatches(payload) {
     away: item.awayTeam?.name || "TBD",
     homeCode: item.homeTeam?.tla || (item.homeTeam?.name || "HOM").slice(0, 3).toUpperCase(),
     awayCode: item.awayTeam?.tla || (item.awayTeam?.name || "AWY").slice(0, 3).toUpperCase(),
+    homeLogo: safeTeamLogoUrl(item.homeTeam?.crest),
+    awayLogo: safeTeamLogoUrl(item.awayTeam?.crest),
     homeScore: item.score?.fullTime?.home ?? null,
     awayScore: item.score?.fullTime?.away ?? null,
     status: statusMap[item.status] || "scheduled",
@@ -110,6 +113,8 @@ export function normalizeEspnMatches(payload, league) {
       away: away.team.displayName || away.team.name || "TBD",
       homeCode: home.team.abbreviation || (home.team.displayName || "HOM").slice(0, 3).toUpperCase(),
       awayCode: away.team.abbreviation || (away.team.displayName || "AWY").slice(0, 3).toUpperCase(),
+      homeLogo: safeTeamLogoUrl(home.team.logo),
+      awayLogo: safeTeamLogoUrl(away.team.logo),
       homeScore: normalizeEspnScore(home.score),
       awayScore: normalizeEspnScore(away.score),
       status,
@@ -257,6 +262,8 @@ function normalizeApiFootballMatches(payload) {
     away: item.teams?.away?.name || "TBD",
     homeCode: (item.teams?.home?.name || "HOM").slice(0, 3).toUpperCase(),
     awayCode: (item.teams?.away?.name || "AWY").slice(0, 3).toUpperCase(),
+    homeLogo: safeTeamLogoUrl(item.teams?.home?.logo),
+    awayLogo: safeTeamLogoUrl(item.teams?.away?.logo),
     homeScore: item.goals?.home ?? null,
     awayScore: item.goals?.away ?? null,
     status: normalizeApiFootballStatus(item.fixture?.status?.short),
@@ -323,6 +330,8 @@ function normalizeOpenLigaMatches(rows) {
       away: match.team2?.teamName || "TBD",
       homeCode: (match.team1?.teamName || "HOM").slice(0, 3).toUpperCase(),
       awayCode: (match.team2?.teamName || "AWY").slice(0, 3).toUpperCase(),
+      homeLogo: safeTeamLogoUrl(match.team1?.teamIconUrl),
+      awayLogo: safeTeamLogoUrl(match.team2?.teamIconUrl),
       homeScore: result?.pointsTeam1 ?? null,
       awayScore: result?.pointsTeam2 ?? null,
       status,
@@ -434,6 +443,8 @@ export function mergeMatchSources(...groups) {
       ...preferred,
       homeScore: existing.homeScore ?? match.homeScore,
       awayScore: existing.awayScore ?? match.awayScore,
+      homeLogo: preferred.homeLogo || existing.homeLogo || match.homeLogo || "",
+      awayLogo: preferred.awayLogo || existing.awayLogo || match.awayLogo || "",
       sources: [...new Set([...(existing.sources || []), ...(match.source ? [match.source] : [])])]
     });
   }
