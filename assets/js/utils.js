@@ -34,6 +34,19 @@ export function groupMatchesByCompetition(matches = []) {
     return acc;
   }, {});
 }
+
+export function groupLeaguesByCountry(leagues) {
+  const groups = new Map();
+  const sorted = [...leagues].sort((a, b) =>
+    a.country.localeCompare(b.country) || a.name.localeCompare(b.name)
+  );
+  for (const league of sorted) {
+    if (!groups.has(league.country)) groups.set(league.country, []);
+    groups.get(league.country).push(league);
+  }
+  return groups;
+}
+
 export function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
     "&": "&amp;",

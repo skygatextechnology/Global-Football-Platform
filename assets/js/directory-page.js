@@ -1,6 +1,6 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
-import { escapeHtml } from "./utils.js?v=sportapi-v1";
+import { escapeHtml, groupLeaguesByCountry } from "./utils.js?v=leagues-group-v1";
 
 const CONFEDERATIONS = [
   { code: "UEFA", region: "Europe" },
@@ -142,16 +142,21 @@ async function renderLeagues() {
     container.innerHTML = `<div class="panel" style="color:var(--text-secondary);">No leagues are currently available.</div>`;
     return;
   }
-  leagues.sort((a, b) => a.country.localeCompare(b.country) || a.name.localeCompare(b.name));
-  container.innerHTML = `<p style="color:var(--text-secondary);margin-bottom:14px;">${leagues.length} competitions · ${escapeHtml(note)}</p>` + leagues
-    .map(
-      (league) => `
-      <div class="panel" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
-        <strong>${escapeHtml(league.name)}</strong>
-        <span style="color:var(--text-secondary);font-size:0.85rem;">${escapeHtml(league.country)}</span>
-      </div>`
-    )
-    .join("");
+  const groups = groupLeaguesByCountry(leagues);
+  container.innerHTML = `<p style="color:var(--text-secondary);margin-bottom:14px;">${leagues.length} competitions · ${escapeHtml(note)}</p>` +
+    Array.from(groups, ([country, countryLeagues], index) => `
+      <section class="panel" style="margin-bottom:14px;" aria-labelledby="league-group-${index}">
+        <h2 class="panel-title" id="league-group-${index}">
+          <span>${escapeHtml(country)}</span>
+          <span style="color:var(--text-secondary);font-size:0.85rem;">${countryLeagues.length} ${countryLeagues.length === 1 ? "competition" : "competitions"}</span>
+        </h2>
+        <ul style="list-style:none;padding:0;margin:0;">
+          ${countryLeagues.map((league) => `
+            <li style="padding:10px 0;border-top:1px solid var(--border-color);">${escapeHtml(league.name)}</li>
+          `).join("")}
+        </ul>
+      </section>`
+    ).join("");
 }
 
 initTheme(APP_CONFIG.defaultTheme);
