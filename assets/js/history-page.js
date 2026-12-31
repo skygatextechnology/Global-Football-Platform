@@ -5,7 +5,7 @@ import {
   buildDecades,
   fetchHistoricalRecords,
   sortHistoricalRecords
-} from "./history-service.js?v=openfootball-global-history-v1";
+} from "./history-service.js?v=openliga-archive-v1";
 
 let activeDecade = "";
 let archiveRecords = [];

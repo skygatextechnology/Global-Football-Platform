@@ -1,0 +1,48 @@
+name: Update OpenLigaDB history
+
+on:
+  schedule:
+    - cron: "41 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: openliga-history
+  cancel-in-progress: false
+
+jobs:
+  update-history:
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Import finished Bundesliga results
+        run: npm run import:openliga-history
+      - name: Commit updated archive
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/data/openliga-history
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "Update OpenLigaDB history" -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish-history:
+    needs: update-history
+    if: needs.update-history.outputs.changed == 'true'
+    uses: ./.github/workflows/static.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

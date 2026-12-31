@@ -11,6 +11,7 @@
     "import:history": "node scripts/import-history.js",
     "import:international-history": "node scripts/import-international-history.js",
     "import:global-history": "node scripts/import-global-history.js",
+    "import:openliga-history": "node scripts/import-openliga-history.js",
     "sync:daily": "node scripts/sync-daily.js",
     "sync:live": "node scripts/sync-live.js",
     "validate:data": "node scripts/validate-data.js",
