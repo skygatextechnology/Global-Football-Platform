@@ -16,11 +16,330 @@ const corsHeaders = {
 const HISTORY_CACHE_TTL_MS = 60 * 60 * 1000;
 const HISTORY_CACHE_MAX_ENTRIES = 100;
 const historyCache = new Map<string, { expiresAt: number; payload: unknown }>();
+const HISTORY_SYNC_DAILY_LIMIT = 24;
+const FINISHED_STATUSES = new Set(["FT", "AET", "PEN", "AWD", "WO"]);
 
 function json(data: unknown, status = 200, extraHeaders: Record<string, string> = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json", ...extraHeaders }
+  });
+}
+
+type HistorySyncJob = {
+  claimed_id: number;
+  claimed_type: "seed" | "fixtures";
+  claimed_season: number;
+  claimed_league_id: number;
+  claimed_page: number;
+  claimed_country: string | null;
+  claimed_competition: string | null;
+  claimed_attempts: number;
+};
+
+function hasProviderErrors(errors: unknown) {
+  if (Array.isArray(errors)) return errors.length > 0;
+  return Boolean(errors && typeof errors === "object" && Object.keys(errors).length > 0);
+}
+
+function isProviderQuotaError(payload: any) {
+  return /request.?limit|daily.?limit|quota.{0,20}(exceed|limit)|reached.{0,20}limit/i.test(
+    JSON.stringify(payload?.errors || payload)
+  );
+}
+
+async function serviceRequest(
+  supabaseUrl: string,
+  serviceKey: string,
+  path: string,
+  init: RequestInit = {}
+) {
+  const headers = new Headers(init.headers);
+  headers.set("apikey", serviceKey);
+  headers.set("Authorization", `Bearer ${serviceKey}`);
+  headers.set("Content-Type", "application/json");
+  const response = await fetch(`${supabaseUrl.replace(/\/$/, "")}/rest/v1/${path}`, {
+    ...init,
+    headers
+  });
+  if (!response.ok) {
+    const details = await response.text();
+    throw new Error(`Supabase request failed (${response.status}): ${details.slice(0, 500)}`);
+  }
+  return response;
+}
+
+async function updateHistoryJob(
+  supabaseUrl: string,
+  serviceKey: string,
+  jobId: number,
+  status: "pending" | "completed" | "failed",
+  error?: string,
+  availableAt?: string
+) {
+  const now = new Date().toISOString();
+  const body: Record<string, unknown> = {
+    status,
+    last_error: error || null,
+    updated_at: now,
+    completed_at: status === "completed" ? now : null
+  };
+  if (availableAt) body.available_at = availableAt;
+  await serviceRequest(
+    supabaseUrl,
+    serviceKey,
+    `api_football_history_queue?id=eq.${jobId}`,
+    { method: "PATCH", body: JSON.stringify(body), headers: { Prefer: "return=minimal" } }
+  );
+}
+
+async function enqueueHistoryJobs(
+  supabaseUrl: string,
+  serviceKey: string,
+  jobs: Record<string, unknown>[]
+) {
+  for (let offset = 0; offset < jobs.length; offset += 250) {
+    const batch = jobs.slice(offset, offset + 250);
+    await serviceRequest(
+      supabaseUrl,
+      serviceKey,
+      "api_football_history_queue?on_conflict=job_type,season,league_id,page",
+      {
+        method: "POST",
+        body: JSON.stringify(batch),
+        headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }
+      }
+    );
+  }
+}
+
+async function retryHistoryJob(
+  supabaseUrl: string,
+  serviceKey: string,
+  job: HistorySyncJob,
+  error: string,
+  retryAt: Date
+) {
+  const status = job.claimed_attempts >= 5 ? "failed" : "pending";
+  await updateHistoryJob(
+    supabaseUrl,
+    serviceKey,
+    job.claimed_id,
+    status,
+    error,
+    status === "pending" ? retryAt.toISOString() : undefined
+  );
+  return status;
+}
+
+async function processHistorySync(apiKey: string) {
+  const supabaseUrl = deno.env.get("SUPABASE_URL");
+  const serviceKey = deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceKey) {
+    return json({ error: "Supabase service credentials are not configured for the history collector." }, 503);
+  }
+
+  let claimResponse: Response;
+  try {
+    claimResponse = await serviceRequest(
+      supabaseUrl,
+      serviceKey,
+      "rpc/claim_api_football_history_job",
+      { method: "POST", body: JSON.stringify({ p_daily_limit: HISTORY_SYNC_DAILY_LIMIT }) }
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unknown database error";
+    return json({ error: `Unable to claim history work: ${message}` }, 502);
+  }
+
+  const claimed = await claimResponse.json();
+  if (!Array.isArray(claimed)) {
+    return json({ error: "History queue returned an invalid claim response." }, 502);
+  }
+  if (claimed.length === 0) {
+    return json({ status: "idle", message: "No queued work or today's provider-call budget is exhausted." });
+  }
+
+  const job = claimed[0] as HistorySyncJob;
+  const providerParams = new URLSearchParams({
+    season: String(job.claimed_season),
+    page: String(job.claimed_page)
+  });
+  if (job.claimed_type === "fixtures") {
+    providerParams.set("league", String(job.claimed_league_id));
+  }
+  const providerEndpoint = job.claimed_type === "seed"
+    ? `https://v3.football.api-sports.io/leagues?${providerParams.toString()}`
+    : `https://v3.football.api-sports.io/fixtures?${providerParams.toString()}`;
+
+  let providerResponse: Response;
+  try {
+    providerResponse = await fetch(providerEndpoint, { headers: { "x-apisports-key": apiKey } });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "network request failed";
+    const status = await retryHistoryJob(
+      supabaseUrl,
+      serviceKey,
+      job,
+      message,
+      new Date(Date.now() + 6 * 60 * 60 * 1000)
+    );
+    return json({ status, error: `API-Football request failed: ${message}` }, 502);
+  }
+
+  if (!providerResponse.ok) {
+    const message = `API-Football HTTP ${providerResponse.status}`;
+    const status = await retryHistoryJob(
+      supabaseUrl,
+      serviceKey,
+      job,
+      message,
+      new Date(Date.now() + 6 * 60 * 60 * 1000)
+    );
+    return json({ status, error: message }, 502);
+  }
+
+  const payload = await providerResponse.json();
+  if (hasProviderErrors(payload.errors)) {
+    const message = JSON.stringify(payload.errors);
+    if (isProviderQuotaError(payload)) {
+      const utcDate = new Date().toISOString().slice(0, 10);
+      await serviceRequest(
+        supabaseUrl,
+        serviceKey,
+        `api_football_history_sync_state?sync_date=eq.${utcDate}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ calls_used: HISTORY_SYNC_DAILY_LIMIT, updated_at: new Date().toISOString() }),
+          headers: { Prefer: "return=minimal" }
+        }
+      );
+      const tomorrow = new Date();
+      tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+      tomorrow.setUTCHours(0, 0, 0, 0);
+      await updateHistoryJob(supabaseUrl, serviceKey, job.claimed_id, "pending", message, tomorrow.toISOString());
+      return json({ status: "paused", error: `API-Football quota exhausted: ${message}` }, 429);
+    }
+
+    await updateHistoryJob(supabaseUrl, serviceKey, job.claimed_id, "failed", message);
+    return json({ status: "failed", error: `API-Football rejected this history request: ${message}` }, 502);
+  }
+
+  const responseRows = Array.isArray(payload.response) ? payload.response : [];
+  const totalPages = Math.max(1, Number(payload.paging?.total) || 1);
+  if (job.claimed_type === "seed") {
+    const fixtureJobs = responseRows.flatMap((item: any) => {
+      const leagueId = Number(item.league?.id);
+      const seasonAvailable = item.seasons?.some((season: any) => Number(season.year) === job.claimed_season);
+      if (!Number.isInteger(leagueId) || leagueId <= 0 || !seasonAvailable) return [];
+      return [{
+        job_type: "fixtures",
+        season: job.claimed_season,
+        league_id: leagueId,
+        page: 1,
+        country: item.country?.name || "International",
+        competition: item.league?.name || `League ${leagueId}`
+      }];
+    });
+    if (job.claimed_page < totalPages) {
+      fixtureJobs.push({
+        job_type: "seed",
+        season: job.claimed_season,
+        league_id: 0,
+        page: job.claimed_page + 1
+      });
+    }
+
+    try {
+      await enqueueHistoryJobs(supabaseUrl, serviceKey, fixtureJobs);
+      await updateHistoryJob(supabaseUrl, serviceKey, job.claimed_id, "completed");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "failed to save discovered leagues";
+      const status = await retryHistoryJob(
+        supabaseUrl,
+        serviceKey,
+        job,
+        message,
+        new Date(Date.now() + 6 * 60 * 60 * 1000)
+      );
+      return json({ status, error: message }, 502);
+    }
+    return json({
+      status: "completed",
+      jobType: job.claimed_type,
+      season: job.claimed_season,
+      leaguesQueued: fixtureJobs.filter((item: Record<string, unknown>) => item.job_type === "fixtures").length,
+      pages: totalPages
+    });
+  }
+
+  const fixtureRows = responseRows
+    .filter((item: any) => FINISHED_STATUSES.has(item.fixture?.status?.short))
+    .flatMap((item: any) => {
+      const fixtureId = Number(item.fixture?.id);
+      const matchDate = item.fixture?.date?.slice(0, 10);
+      if (!Number.isInteger(fixtureId) || !matchDate) return [];
+      return [{
+        fixture_id: fixtureId,
+        match_date: matchDate,
+        status: "finished",
+        league_id: job.claimed_league_id,
+        season: job.claimed_season,
+        competition: item.league?.name || job.claimed_competition || `League ${job.claimed_league_id}`,
+        country: item.league?.country || job.claimed_country || "International",
+        home_team: item.teams?.home?.name || "TBD",
+        away_team: item.teams?.away?.name || "TBD",
+        home_score: item.goals?.home ?? null,
+        away_score: item.goals?.away ?? null
+      }];
+    });
+
+  try {
+    for (let offset = 0; offset < fixtureRows.length; offset += 500) {
+      const batch = fixtureRows.slice(offset, offset + 500);
+      await serviceRequest(
+        supabaseUrl,
+        serviceKey,
+        "api_football_history_fixtures?on_conflict=fixture_id",
+        {
+          method: "POST",
+          body: JSON.stringify(batch),
+          headers: { Prefer: "resolution=merge-duplicates,return=minimal" }
+        }
+      );
+    }
+
+    if (job.claimed_page < totalPages) {
+      await enqueueHistoryJobs(supabaseUrl, serviceKey, [{
+        job_type: "fixtures",
+        season: job.claimed_season,
+        league_id: job.claimed_league_id,
+        page: job.claimed_page + 1,
+        country: job.claimed_country,
+        competition: job.claimed_competition
+      }]);
+    }
+    await updateHistoryJob(supabaseUrl, serviceKey, job.claimed_id, "completed");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "failed to store API-Football fixtures";
+    const status = await retryHistoryJob(
+      supabaseUrl,
+      serviceKey,
+      job,
+      message,
+      new Date(Date.now() + 6 * 60 * 60 * 1000)
+    );
+    return json({ status, error: message }, 502);
+  }
+
+  return json({
+    status: "completed",
+    jobType: job.claimed_type,
+    season: job.claimed_season,
+    leagueId: job.claimed_league_id,
+    page: job.claimed_page,
+    finishedFixturesSaved: fixtureRows.length,
+    pages: totalPages
   });
 }
 
@@ -32,6 +351,8 @@ deno.serve(async (request) => {
 
   const url = new URL(request.url);
   const mode = url.searchParams.get("mode") || "date";
+  if (mode === "history-sync") return processHistorySync(apiKey);
+
   const date = url.searchParams.get("date") || new Date().toISOString().slice(0, 10);
   const today = new Date();
   const finishedFrom = new Date(today);
@@ -116,9 +437,8 @@ deno.serve(async (request) => {
         return json({ error: "API-Football rejected the fixture request", details: fixturesPayload.errors }, 502);
       }
 
-      const finishedStatuses = new Set(["FT", "AET", "PEN", "AWD", "WO"]);
       const responseRows = (fixturesPayload.response || []).filter((item: any) =>
-        finishedStatuses.has(item.fixture?.status?.short)
+        FINISHED_STATUSES.has(item.fixture?.status?.short)
       );
       const payload = {
         ...fixturesPayload,

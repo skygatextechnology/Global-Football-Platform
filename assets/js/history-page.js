@@ -5,7 +5,7 @@ import {
   buildDecades,
   fetchHistoricalRecords,
   sortHistoricalRecords
-} from "./history-service.js?v=api-football-history-v1";
+} from "./history-service.js?v=api-football-global-history-v1";
 
 let activeDecade = "";
 

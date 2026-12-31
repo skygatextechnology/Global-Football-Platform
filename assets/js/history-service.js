@@ -113,6 +113,60 @@ async function fetchTournamentHistory(dateRange) {
   });
 }
 
+export function mapApiFootballHistoryRow(row) {
+  return {
+    id: `api-football-${row.fixture_id}`,
+    match_date: row.match_date,
+    status: row.status,
+    competitions: {
+      name_en: row.competition,
+      countries: { name_en: row.country || "International" }
+    },
+    home_team: { name_en: row.home_team },
+    away_team: { name_en: row.away_team },
+    match_scores: [{
+      home_fulltime: row.home_score ?? null,
+      away_fulltime: row.away_score ?? null
+    }]
+  };
+}
+
+async function fetchStoredApiFootballHistory(client, dateRange, { country, competition, team }) {
+  const buildQuery = () => {
+    let query = client
+      .from("api_football_history_fixtures")
+      .select("fixture_id, match_date, status, competition, country, home_team, away_team, home_score, away_score")
+      .eq("status", "finished")
+      .gte("match_date", dateRange.startDate)
+      .lte("match_date", dateRange.endDate)
+      .order("match_date", { ascending: false })
+      .limit(1000);
+    if (country?.trim()) query = query.ilike("country", `%${country.trim()}%`);
+    if (competition?.trim()) query = query.ilike("competition", `%${competition.trim()}%`);
+    return query;
+  };
+  const queries = team?.trim()
+    ? [
+        buildQuery().ilike("home_team", `%${team.trim()}%`),
+        buildQuery().ilike("away_team", `%${team.trim()}%`)
+      ]
+    : [buildQuery()];
+  try {
+    const results = await Promise.all(queries);
+    const failedResult = results.find((result) => result.error);
+    if (failedResult) return { records: [], error: failedResult.error };
+    return {
+      records: mergeRecords(...results.map((result) => (result.data || []).map(mapApiFootballHistoryRow))),
+      error: null
+    };
+  } catch (error) {
+    return {
+      records: [],
+      error: error instanceof Error ? error : new Error("Historical API-Football query failed.")
+    };
+  }
+}
+
 export function getHistoryDateRange({ decade, year } = {}) {
   const currentYear = new Date().getFullYear();
   let startYear = APP_CONFIG.historyStartYear;
@@ -238,6 +292,9 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
     };
   }
 
+  const storedApiHistory = await fetchStoredApiFootballHistory(client, dateRange, filters);
+  const apiArchiveRecords = filterCompletedHistoryRecords(storedApiHistory.records, dateRange, filters);
+
   let query = client
     .from("matches")
     .select(`
@@ -257,11 +314,12 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
 
   const { data, error } = await query;
   if (error || !data) {
-    if (externalRecords.length > 0) {
+    const availableRecords = mergeRecords(externalRecords, apiArchiveRecords);
+    if (availableRecords.length > 0) {
       return {
-        records: externalRecords,
-        coverageNote: `Historical results shown from available external sources. Supabase query failed: ${error?.message || "no data returned"}.${apiFootballError ? ` API-Football error: ${apiFootballError}` : ""}`,
-        source: apiFootballRecords.length > 0 ? "api-football" : "openfootball"
+        records: availableRecords,
+        coverageNote: `Historical results shown from available sources. Supabase match query failed: ${error?.message || "no data returned"}.${storedApiHistory.error ? ` API-Football archive query failed: ${storedApiHistory.error.message}` : ""}${apiFootballError ? ` API-Football error: ${apiFootballError}` : ""}`,
+        source: apiArchiveRecords.length > 0 || apiFootballRecords.length > 0 ? "api-football" : "openfootball"
       };
     }
     const openLigaRecords = filterCompletedHistoryRecords(
@@ -272,7 +330,7 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
     if (openLigaRecords.length > 0) {
       return {
         records: openLigaRecords,
-        coverageNote: `OpenLigaDB: ${openLigaRecords.length} Bundesliga records shown.${apiFootballError ? ` API-Football error: ${apiFootballError}` : ""}`,
+        coverageNote: `OpenLigaDB: ${openLigaRecords.length} Bundesliga records shown.${storedApiHistory.error ? ` API-Football archive query failed: ${storedApiHistory.error.message}` : ""}${apiFootballError ? ` API-Football error: ${apiFootballError}` : ""}`,
         source: "openligadb"
       };
     }
@@ -284,7 +342,7 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
   }
 
   const supabaseRecords = filterCompletedHistoryRecords(data, dateRange, filters);
-  const filtered = mergeRecords(supabaseRecords, finishedTournamentRecords, apiFootballRecords);
+  const filtered = mergeRecords(supabaseRecords, finishedTournamentRecords, apiFootballRecords, apiArchiveRecords);
 
   if (filtered.length === 0) {
     const openLigaRecords = filterCompletedHistoryRecords(
@@ -295,7 +353,7 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
     if (openLigaRecords.length > 0) {
       return {
         records: openLigaRecords,
-        coverageNote: `OpenLigaDB: ${openLigaRecords.length} Bundesliga records shown.${apiFootballError ? ` API-Football error: ${apiFootballError}` : ""}`,
+        coverageNote: `OpenLigaDB: ${openLigaRecords.length} Bundesliga records shown.${storedApiHistory.error ? ` API-Football archive query failed: ${storedApiHistory.error.message}` : ""}${apiFootballError ? ` API-Football error: ${apiFootballError}` : ""}`,
         source: "openligadb"
       };
     }
@@ -303,22 +361,24 @@ export async function fetchHistoricalRecords({ decade, year, country, competitio
 
   const sourceNotes = [];
   if (supabaseRecords.length > 0) sourceNotes.push(`${supabaseRecords.length} Supabase records`);
+  if (apiArchiveRecords.length > 0) sourceNotes.push(`${apiArchiveRecords.length} API-Football archive results`);
   if (finishedTournamentRecords.length > 0) {
     sourceNotes.push(`${finishedTournamentRecords.length} OpenFootball CC0 World Cup and UEFA Euro records`);
   }
   if (apiFootballRecords.length > 0) sourceNotes.push(`${apiFootballRecords.length} API-Football results`);
+  if (storedApiHistory.error) sourceNotes.push(`API-Football archive query failed: ${storedApiHistory.error.message}`);
   if (apiFootballError) sourceNotes.push(`API-Football error: ${apiFootballError}`);
 
   return {
     records: filtered,
     coverageNote: filtered.length === 0
-      ? apiFootballError
-        ? `No verified results found. API-Football error: ${apiFootballError}`
+      ? apiFootballError || storedApiHistory.error
+        ? `No verified results found.${apiFootballError ? ` API-Football error: ${apiFootballError}` : ` API-Football archive query failed: ${storedApiHistory.error.message}`}`
         : year && competition
           ? "No completed API-Football fixtures found for this competition and year; historical coverage depends on the league."
-          : "Enter a specific year and competition to request available API-Football history."
+          : "The global API-Football archive is being populated gradually. Its available seasons depend on the API plan; enter a year and competition to request a specific lookup."
       : `${sourceNotes.join("; ")} shown.`,
-    source: apiFootballRecords.length > 0
+    source: apiArchiveRecords.length > 0 || apiFootballRecords.length > 0
       ? "supabase+api-football"
       : finishedTournamentRecords.length > 0
         ? "supabase+openfootball"

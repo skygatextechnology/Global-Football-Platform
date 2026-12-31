@@ -7,6 +7,7 @@ import { parseTournamentFile } from "../scripts/import-international-history.js"
 import {
   filterCompletedHistoryRecords,
   getHistoryDateRange,
+  mapApiFootballHistoryRow,
   sortHistoricalRecords
 } from "../assets/js/history-service.js";
 
@@ -81,6 +82,29 @@ test("sorts history records newest to oldest without mutating the input", () => 
 
   assert.deepEqual(sortHistoricalRecords(records), [newest, oldest]);
   assert.deepEqual(records, [oldest, newest]);
+});
+
+test("maps persisted API-Football fixtures into finished archive records", () => {
+  const record = mapApiFootballHistoryRow({
+    fixture_id: 123,
+    match_date: "2024-06-01",
+    status: "finished",
+    competition: "Example League",
+    country: "Brazil",
+    home_team: "Team A",
+    away_team: "Team B",
+    home_score: 0,
+    away_score: 2
+  });
+
+  assert.equal(record.id, "api-football-123");
+  assert.equal(record.status, "finished");
+  assert.equal(record.competitions.countries.name_en, "Brazil");
+  assert.deepEqual(record.match_scores[0], { home_fulltime: 0, away_fulltime: 2 });
+  assert.deepEqual(
+    filterCompletedHistoryRecords([record], getHistoryDateRange({ year: "2024" }), { country: "brazil" }),
+    [record]
+  );
 });
 
 test("keeps only finished matches inside the selected decade and current year", () => {
