@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeSportApiMatches } from "../supabase/functions/sportapi-feed/normalize.js";
+import { normalizeSportApiLeagues, normalizeSportApiMatches } from "../supabase/functions/sportapi-feed/normalize.js";
 import { mapSportApiHistory, filterCompletedHistoryRecords } from "../assets/js/history-service.js";
 import { escapeHtml } from "../assets/js/utils.js";
 
@@ -40,4 +40,16 @@ test("rejects malformed SportAPI responses", () => {
 test("escapes markup in provider-supplied match text", () => {
   assert.equal(escapeHtml(`A & B <img src="x" onerror='bad'>`),
     "A &amp; B &lt;img src=&quot;x&quot; onerror=&#39;bad&#39;&gt;");
+});
+
+test("normalizes the SportAPI league directory by country", () => {
+  const leagues = normalizeSportApiLeagues([
+    { country: "Japan", leagues: [{ id: 1, name: "J1 League" }] },
+    { country: "Australia", leagues: [{ id: 2, name: "A-League Men" }] }
+  ]);
+  assert.deepEqual(leagues, [
+    { id: 1, name: "J1 League", country: "Japan" },
+    { id: 2, name: "A-League Men", country: "Australia" }
+  ]);
+  assert.throws(() => normalizeSportApiLeagues([{ country: "Japan", leagues: null }]), /invalid league group/);
 });

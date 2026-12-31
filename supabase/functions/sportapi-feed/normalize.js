@@ -10,6 +10,21 @@ const STATUS = {
   SUSPENDED: "suspended"
 };
 
+export function normalizeSportApiLeagues(groups) {
+  if (!Array.isArray(groups)) throw new Error("SportAPI returned an invalid league list");
+  return groups.flatMap((group) => {
+    if (typeof group.country !== "string" || !Array.isArray(group.leagues)) {
+      throw new Error("SportAPI returned an invalid league group");
+    }
+    return group.leagues.map((league) => {
+      if (!Number.isSafeInteger(league.id) || typeof league.name !== "string" || !league.name.trim()) {
+        throw new Error("SportAPI returned an invalid league");
+      }
+      return { id: league.id, name: league.name, country: group.country || "International" };
+    });
+  });
+}
+
 export function normalizeSportApiMatches(rows) {
   if (!Array.isArray(rows)) throw new Error("SportAPI returned an invalid fixture list");
   return rows.map((row) => {

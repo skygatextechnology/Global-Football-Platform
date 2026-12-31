@@ -1,4 +1,4 @@
-import { normalizeSportApiMatches } from "./normalize.js";
+import { normalizeSportApiLeagues, normalizeSportApiMatches } from "./normalize.js";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -28,6 +28,41 @@ async function database(path: string, init: RequestInit = {}) {
 
 async function rpc(name: string, args: Record<string, unknown>) {
   return database(`rpc/${name}`, { method: "POST", body: JSON.stringify(args) });
+}
+
+async function loadLeagues() {
+  const [claim] = await rpc("claim_sportapi_leagues", {});
+  if (!claim) throw new Error("SportAPI league cache claim failed");
+  if (claim.action !== "fetch") {
+    const stale = claim.updated_at && Date.now() - Date.parse(claim.updated_at) > 24 * 60 * 60 * 1000;
+    return {
+      leagues: claim.leagues,
+      warning: claim.action === "budget"
+        ? "SportAPI request budget reached; the league list may be delayed."
+        : !claim.updated_at ? "SportAPI league list is not available yet."
+          : stale ? "The SportAPI league list may be delayed." : ""
+    };
+  }
+  try {
+    const response = await fetch("https://sportapi.ai/api/leagues", {
+      headers: { "X-Api-Key": sportApiKey! }
+    });
+    if (!response.ok) throw new Error(`SportAPI leagues HTTP ${response.status}`);
+    const payload = await response.json();
+    if (payload.success !== true) throw new Error("SportAPI rejected the league request");
+    const leagues = normalizeSportApiLeagues(payload.data);
+    if (!leagues.length) throw new Error("SportAPI returned an empty league list");
+    const saved = await rpc("finish_sportapi_leagues", {
+      p_token: claim.token, p_leagues: leagues, p_success: true
+    });
+    if (!saved) throw new Error("SportAPI league cache lease expired");
+    return { leagues, warning: "" };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "SportAPI league request failed";
+    await rpc("finish_sportapi_leagues", { p_token: claim.token, p_leagues: [], p_success: false });
+    console.error(message);
+    return { leagues: claim.leagues, warning: message };
+  }
 }
 
 async function loadDay(date: string) {
@@ -77,6 +112,17 @@ Deno.serve(async (request) => {
   }
 
   const params = new URL(request.url).searchParams;
+  if (params.get("mode") === "leagues") {
+    try {
+      const result = await loadLeagues();
+      if (result.warning && result.leagues.length === 0) return json({ error: result.warning }, 503);
+      return json(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "SportAPI league cache failed";
+      console.error(message);
+      return json({ error: message }, 502);
+    }
+  }
   const today = new Date();
   const todayDate = today.toISOString().slice(0, 10);
   if (params.get("mode") === "history") {

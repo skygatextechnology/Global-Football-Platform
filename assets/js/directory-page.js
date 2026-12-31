@@ -1,5 +1,6 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
+import { escapeHtml } from "./utils.js?v=sportapi-v1";
 
 const CONFEDERATIONS = [
   { code: "UEFA", region: "Europe" },
@@ -64,7 +65,27 @@ async function fetchApiFootball(mode) {
   });
   if (!response.ok) throw new Error(`API-Football HTTP ${response.status}`);
   const payload = await response.json();
-  return Array.isArray(payload.response) ? payload.response : [];
+  if ((Array.isArray(payload.errors) && payload.errors.length) ||
+      (payload.errors && typeof payload.errors === "object" && Object.keys(payload.errors).length)) {
+    throw new Error("API-Football reported a provider error");
+  }
+  if (!Array.isArray(payload.response)) throw new Error("API-Football returned an invalid response");
+  return payload.response;
+}
+
+async function fetchSportApiLeagues() {
+  const response = await fetch(`${APP_CONFIG.supabaseUrl}/functions/v1/sportapi-feed?mode=leagues`, {
+    headers: {
+      Authorization: `Bearer ${APP_CONFIG.supabaseAnonKey}`,
+      apikey: APP_CONFIG.supabaseAnonKey
+    }
+  });
+  const payload = await response.json();
+  if (!response.ok || !Array.isArray(payload.leagues)) {
+    throw new Error(payload.error || `SportAPI HTTP ${response.status}`);
+  }
+  if (!payload.leagues.length) throw new Error("SportAPI returned no leagues");
+  return payload;
 }
 
 async function renderCountries() {
@@ -75,7 +96,8 @@ async function renderCountries() {
   try {
     rows = await fetchApiFootball("countries");
   } catch (error) {
-    container.innerHTML = `<div class="panel" style="color:var(--text-secondary);">Countries unavailable: ${error.message}</div>`;
+    container.innerHTML = `<div class="panel" style="color:var(--text-secondary);"></div>`;
+    container.firstElementChild.textContent = `Countries unavailable: ${error.message}`;
     return;
   }
 
@@ -94,21 +116,39 @@ async function renderLeagues() {
   const container = document.getElementById("leaguesList");
   if (!container) return;
 
-  let rows = [];
+  let leagues;
+  let note;
   try {
-    rows = await fetchApiFootball("leagues");
-  } catch (error) {
-    container.innerHTML = `<div class="panel" style="color:var(--text-secondary);">Leagues unavailable: ${error.message}</div>`;
-    return;
+    const result = await fetchSportApiLeagues();
+    leagues = result.leagues;
+    note = result.warning || "Data provided by SportAPI.";
+  } catch (sportApiError) {
+    try {
+      const rows = await fetchApiFootball("leagues");
+      leagues = rows.filter((row) => row.league?.name).map((row) => ({
+        name: row.league.name,
+        country: row.country?.name || "International"
+      }));
+      note = `SportAPI unavailable: ${sportApiError.message}. Data provided by API-Football.`;
+    } catch (apiError) {
+      container.innerHTML = `<div class="panel" style="color:var(--text-secondary);"></div>`;
+      container.firstElementChild.textContent =
+        `Leagues unavailable: ${sportApiError.message}; ${apiError.message}.`;
+      return;
+    }
   }
 
-  container.innerHTML = rows
-    .filter((row) => row.league?.name)
+  if (!leagues.length) {
+    container.innerHTML = `<div class="panel" style="color:var(--text-secondary);">No leagues are currently available.</div>`;
+    return;
+  }
+  leagues.sort((a, b) => a.country.localeCompare(b.country) || a.name.localeCompare(b.name));
+  container.innerHTML = `<p style="color:var(--text-secondary);margin-bottom:14px;">${leagues.length} competitions · ${escapeHtml(note)}</p>` + leagues
     .map(
-      (row) => `
+      (league) => `
       <div class="panel" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
-        <strong>${row.league.name}</strong>
-        <span style="color:var(--text-secondary);font-size:0.85rem;">${row.country?.name || "International"} · ${row.league.type || "league"}</span>
+        <strong>${escapeHtml(league.name)}</strong>
+        <span style="color:var(--text-secondary);font-size:0.85rem;">${escapeHtml(league.country)}</span>
       </div>`
     )
     .join("");
