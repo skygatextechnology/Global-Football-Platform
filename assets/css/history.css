@@ -1,0 +1,10 @@
+.history-team-image {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  object-fit: contain;
+}
+
+.history-team-image[hidden] {
+  display: none;
+}

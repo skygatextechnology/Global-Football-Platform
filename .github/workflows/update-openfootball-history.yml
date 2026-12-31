@@ -29,12 +29,16 @@ jobs:
       - name: Import latest OpenFootball results
         run: npm run import:global-history
 
+      - name: Refresh team badge directory
+        continue-on-error: true
+        run: npm run import:team-badges
+
       - name: Commit updated archives
         id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/data/global-history
+          git add assets/data/global-history assets/data/team-badges.json
           if git diff --cached --quiet; then
             echo "OpenFootball archives are already up to date."
             echo "changed=false" >> "$GITHUB_OUTPUT"

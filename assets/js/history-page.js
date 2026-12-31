@@ -2,6 +2,7 @@ import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
 import { escapeHtml } from "./utils.js?v=sportapi-v1";
+import { findClubBadge, findNationalFlag } from "./history-team-images.js?v=history-images-v1";
 import {
   buildDecades,
   fetchHistoricalRecords,
@@ -12,7 +13,15 @@ let activeDecade = "";
 let archiveRecords = [];
 let currentPage = 1;
 let latestRequest = 0;
+let badgeDirectory = null;
 const RESULTS_PER_PAGE = 100;
+
+function teamImage(team, competition) {
+  const name = team?.name_en || "";
+  const url = findNationalFlag(competition?.name_en, name) ||
+    findClubBadge(badgeDirectory, competition?.countries?.name_en, name);
+  return url ? `<img class="history-team-image" src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : "";
+}
 
 function renderDecadeButtons() {
   const container = document.getElementById("archiveDecades");
@@ -53,6 +62,7 @@ function renderDecadeButtons() {
 
 async function loadArchive() {
   const request = ++latestRequest;
+  archiveRecords = [];
   const year = document.getElementById("yearFilter")?.value || "";
   const country = document.getElementById("countryFilter")?.value.trim() || "";
   const competition = document.getElementById("competitionFilter")?.value.trim() || "";
@@ -98,9 +108,9 @@ function renderArchiveResults() {
       return `
         <div class="match-card">
           <div class="match-status"><strong>${escapeHtml(r.match_date)}</strong></div>
-          <div class="team home"><span>${escapeHtml(r.home_team?.name_en || "Data unavailable")}</span></div>
+          <div class="team home"><span>${escapeHtml(r.home_team?.name_en || "Data unavailable")}</span>${teamImage(r.home_team, r.competitions)}</div>
           <div class="match-score">${escapeHtml(ft)}</div>
-          <div class="team away"><span>${escapeHtml(r.away_team?.name_en || "Data unavailable")}</span></div>
+          <div class="team away">${teamImage(r.away_team, r.competitions)}<span>${escapeHtml(r.away_team?.name_en || "Data unavailable")}</span></div>
           <div class="match-actions"><span style="color:var(--text-secondary);font-size:0.8rem;">${escapeHtml(r.competitions?.name_en)}</span></div>
         </div>
       `;
@@ -121,6 +131,9 @@ function renderArchiveResults() {
     `
     : "";
   listEl.innerHTML = `${pagination}${matchCards}${pagination}`;
+  listEl.querySelectorAll(".history-team-image").forEach((image) => {
+    image.addEventListener("error", () => { image.hidden = true; });
+  });
   listEl.querySelectorAll("[data-page]").forEach((button) => {
     button.addEventListener("click", () => {
       currentPage = Number(button.getAttribute("data-page"));
@@ -148,6 +161,21 @@ async function bootstrap() {
     event.preventDefault();
     loadArchive();
   });
+  fetch(new URL("../data/team-badges.json", import.meta.url))
+    .then((response) => {
+      if (!response.ok) throw new Error(`Team badge directory HTTP ${response.status}`);
+      return response.json();
+    })
+    .then((directory) => {
+      if (!directory.countries || typeof directory.countries !== "object") throw new Error("Invalid team badge directory");
+      badgeDirectory = directory;
+      if (archiveRecords.length) renderArchiveResults();
+    })
+    .catch((error) => {
+      console.error("Unable to load team badges:", error);
+      const note = document.getElementById("badgeNote");
+      if (note) note.textContent = "Club badges are currently unavailable. Country flags may still be shown.";
+    });
   await Promise.all([loadLanguage(lang, { version: "navigation-v1" }), loadArchive()]);
 }
 
