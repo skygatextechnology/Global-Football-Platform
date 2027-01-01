@@ -24,14 +24,14 @@ a:focus-visible {
   background:
     linear-gradient(90deg, rgba(5, 15, 27, .96) 0%, rgba(5, 15, 27, .88) 33%, rgba(5, 15, 27, .3) 68%, rgba(5, 15, 27, .18) 100%),
     linear-gradient(0deg, rgba(5, 15, 27, .94), transparent 34%),
-    url("../images/global-football-welcome.jpeg") center center / cover no-repeat;
+    url("../images/global-football-welcome.webp") center center / cover no-repeat;
 }
 
 [dir="rtl"] .welcome-page {
   background:
     linear-gradient(270deg, rgba(5, 15, 27, .96) 0%, rgba(5, 15, 27, .88) 33%, rgba(5, 15, 27, .3) 68%, rgba(5, 15, 27, .18) 100%),
     linear-gradient(0deg, rgba(5, 15, 27, .94), transparent 34%),
-    url("../images/global-football-welcome.jpeg") center center / cover no-repeat;
+    url("../images/global-football-welcome.webp") center center / cover no-repeat;
 }
 
 .welcome-header,
@@ -204,7 +204,7 @@ h1 span { display: block; color: #e8c78b; }
   .welcome-page, [dir="rtl"] .welcome-page {
     background:
       linear-gradient(180deg, rgba(5, 15, 27, .38) 0, rgba(5, 15, 27, .7) 145px, rgba(5, 15, 27, .97) 250px, #091522 350px),
-      url("../images/global-football-welcome.jpeg") center top / auto 430px no-repeat,
+      url("../images/global-football-welcome.webp") center top / auto 430px no-repeat,
       #091522;
   }
   .welcome-header, .welcome-main, .welcome-footer { width: calc(100% - 40px); }

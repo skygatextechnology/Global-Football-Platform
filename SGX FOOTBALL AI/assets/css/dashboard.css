@@ -1,0 +1,23 @@
+.sgx-grid-cards {
+  padding: 24px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+.sgx-card {
+  background: var(--sgx-navy-900);
+  border: 1px solid var(--sgx-border);
+  border-radius: 12px;
+  padding: 18px;
+}
+.sgx-card h4 { color: var(--sgx-gold); margin-bottom: 8px; }
+.sgx-metric-val { font-size: 1.6rem; font-weight: 800; }
+.sgx-live-ai-update {
+  margin: 20px 24px 0;
+  padding: 18px;
+  border: 1px solid var(--sgx-border);
+  border-radius: 12px;
+  background: var(--sgx-navy-900);
+}
+.sgx-live-ai-update h3 { color: var(--sgx-gold); margin-bottom: 8px; }
+.sgx-live-ai-update p { white-space: pre-wrap; line-height: 1.6; }

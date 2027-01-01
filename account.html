@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Sign in or create a Global Football Platform account." />
+  <title>Account — Global Football Platform</title>
+  <link rel="stylesheet" href="./assets/css/variables.css" />
+  <link rel="stylesheet" href="./assets/css/global.css" />
+  <link rel="stylesheet" href="./assets/css/header.css" />
+  <link rel="stylesheet" href="./assets/css/responsive.css?v=mobile-v2" />
+  <link rel="stylesheet" href="./assets/css/account.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="./index.html" class="brand-logo">
+        <span class="brand-icon">⚽</span>
+        <span>Global Football Platform</span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="./index.html" class="nav-link">Home</a>
+        <a href="./matches.html" class="nav-link">Dashboard</a>
+        <a href="./account.html" class="nav-link active" aria-current="page">Account</a>
+        <a href="./SGX%20FOOTBALL%20AI/index.html" class="nav-link">SGX Football AI</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container account-page">
+    <section class="panel account-panel" aria-labelledby="accountTitle">
+      <h1 id="accountTitle">Your account</h1>
+      <p class="account-intro">Sign in or create an account to use personalized platform features.</p>
+      <p id="accountStatus" class="account-status" role="status" aria-live="polite"></p>
+
+      <div id="authForms">
+        <div class="account-tabs" role="group" aria-label="Account action">
+          <button class="btn btn-primary" type="button" data-auth-mode="login" aria-pressed="true">Sign in</button>
+          <button class="btn" type="button" data-auth-mode="register" aria-pressed="false">Create account</button>
+        </div>
+
+        <form id="loginForm" class="account-form">
+          <label for="loginEmail">Email</label>
+          <input id="loginEmail" class="search-input" type="email" autocomplete="email" required />
+          <label for="loginPassword">Password</label>
+          <input id="loginPassword" class="search-input" type="password" autocomplete="current-password" required />
+          <button class="btn btn-primary" type="submit">Sign in</button>
+        </form>
+
+        <form id="registerForm" class="account-form" hidden>
+          <label for="registerName">Display name</label>
+          <input id="registerName" class="search-input" type="text" autocomplete="name" minlength="2" maxlength="80" required />
+          <label for="registerEmail">Email</label>
+          <input id="registerEmail" class="search-input" type="email" autocomplete="email" required />
+          <label for="registerPassword">Password (at least 8 characters)</label>
+          <input id="registerPassword" class="search-input" type="password" autocomplete="new-password" minlength="8" required />
+          <label for="registerPasswordConfirm">Confirm password</label>
+          <input id="registerPasswordConfirm" class="search-input" type="password" autocomplete="new-password" minlength="8" required />
+          <button class="btn btn-primary" type="submit">Create account</button>
+        </form>
+      </div>
+
+      <div id="signedInPanel" class="signed-in-panel" hidden>
+        <p>Signed in as <strong id="accountEmail"></strong></p>
+        <button id="signOutButton" class="btn" type="button">Sign out</button>
+      </div>
+
+      <div class="account-destinations">
+        <a href="./matches.html">Go to the football dashboard</a>
+        <a href="./SGX%20FOOTBALL%20AI/index.html">Open SGX Football AI</a>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./assets/js/account.js"></script>
+</body>
+</html>

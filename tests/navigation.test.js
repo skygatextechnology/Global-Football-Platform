@@ -22,7 +22,27 @@ test("public headers link to the landing page and matches dashboard", async () =
     const links = [...header.matchAll(/<a\b([^>]*)>([^<]*)<\/a>/g)];
     assert.ok(links.some(([, attrs, text]) => attrs.includes(`href="${prefix}index.html"`) && text.trim() === "Home"), `${file} has a Home link`);
     assert.ok(links.some(([, attrs, text]) => attrs.includes(`href="${prefix}matches.html"`) && text.trim() === "Dashboard"), `${file} has a Dashboard link`);
+    assert.ok(links.some(([, attrs, text]) => attrs.includes(`href="${prefix}account.html"`) && text.trim() === "Account"), `${file} links to the account page`);
+    assert.ok(links.some(([, attrs, text]) => attrs.includes(`href="${prefix}SGX%20FOOTBALL%20AI/index.html"`) && text.trim() === "SGX Football AI"), `${file} links to SGX Football AI`);
   }
+});
+
+test("the public account page provides Supabase sign-in and registration", async () => {
+  const html = await readFile(new URL("../account.html", import.meta.url), "utf8");
+  const script = await readFile(new URL("../assets/js/account.js", import.meta.url), "utf8");
+  assert.match(html, /id="loginForm"/);
+  assert.match(html, /id="registerForm"/);
+  assert.match(html, /id="registerPasswordConfirm"/);
+  assert.match(script, /auth\.signInWithPassword/);
+  assert.match(script, /auth\.signUp/);
+  assert.match(script, /getSupabaseClient/);
+});
+
+test("SGX Football AI can return to the main platform and loads its shared Supabase config", async () => {
+  const html = await readFile(new URL("../SGX FOOTBALL AI/index.html", import.meta.url), "utf8");
+  assert.match(html, /href="\.\.\/matches\.html"[^>]*>← Global Football Platform<\/a>/);
+  assert.match(html, /import \{ APP_CONFIG \} from "\.\.\/assets\/js\/config\.js"/);
+  assert.match(html, /id="backend-status-text"/);
 });
 
 test("region filters are keyboard-operable buttons with an initial selection", async () => {
