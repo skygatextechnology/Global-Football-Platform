@@ -2,6 +2,8 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS username TEXT,
   ADD COLUMN IF NOT EXISTS country TEXT;
 
+GRANT SELECT ON public.profiles TO service_role;
+
 CREATE UNIQUE INDEX IF NOT EXISTS profiles_username_unique_idx
   ON public.profiles (lower(username))
   WHERE username IS NOT NULL;
