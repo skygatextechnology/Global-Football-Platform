@@ -13,6 +13,12 @@ test("history dropdowns cascade, keep independent filters, and ignore stale opti
   const currentYear = new Date().getFullYear();
   const startYear = Math.floor(currentYear / 10) * 10;
   const previousYear = currentYear > startYear ? currentYear - 1 : currentYear;
+  const now = new Date();
+  const today = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0")
+  ].join("-");
   const elements = new Map();
   const element = (id) => {
     if (!elements.has(id)) elements.set(id, {
@@ -48,7 +54,7 @@ test("history dropdowns cascade, keep independent filters, and ignore stale opti
   };
   console.error = () => {};
   const record = (year, country, competition, home, away) => ({
-    match_date: `${year}-05-01`, status: "finished",
+    match_date: year === currentYear ? today : `${year}-05-01`, status: "finished",
     competitions: { name_en: competition, countries: { name_en: country } },
     home_team: { name_en: home }, away_team: { name_en: away }
   });

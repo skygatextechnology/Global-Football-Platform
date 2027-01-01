@@ -327,7 +327,13 @@ async function fetchStoredApiFootballHistory(client, dateRange, { country, compe
 }
 
 export function getHistoryDateRange({ decade, year } = {}) {
-  const currentYear = new Date().getFullYear();
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const todayDate = [
+    currentYear,
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0")
+  ].join("-");
   let startYear = APP_CONFIG.historyStartYear;
   let endYear = currentYear;
 
@@ -350,12 +356,19 @@ export function getHistoryDateRange({ decade, year } = {}) {
     startYear,
     endYear,
     startDate: `${startYear}-01-01`,
-    endDate: `${endYear}-12-31`
+    endDate: endYear === currentYear ? todayDate : `${endYear}-12-31`
   };
 }
 
 export function filterCompletedHistoryRecords(records, dateRange, { country, competition, team, exactCountry, exactCompetition, exactTeam } = {}) {
   if (!dateRange) return [];
+  const now = new Date();
+  const todayDate = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0")
+  ].join("-");
+  const lastAllowedDate = dateRange.endDate < todayDate ? dateRange.endDate : todayDate;
   const countryFilter = country?.trim().toLowerCase() || "";
   const competitionFilter = competition?.trim().toLowerCase() || "";
   const teamFilter = team?.trim().toLowerCase() || "";
@@ -367,7 +380,7 @@ export function filterCompletedHistoryRecords(records, dateRange, { country, com
     const home = row.home_team?.name_en || "";
     const away = row.away_team?.name_en || "";
     if (row.status?.toLowerCase() !== "finished") return false;
-    if (matchDate < dateRange.startDate || matchDate > dateRange.endDate) return false;
+    if (matchDate < dateRange.startDate || matchDate > lastAllowedDate) return false;
     if (countryFilter && !matches(countryName, countryFilter, exactCountry)) return false;
     if (competitionFilter && !matches(competitionName, competitionFilter, exactCompetition)) return false;
     if (teamFilter && !matches(home, teamFilter, exactTeam) && !matches(away, teamFilter, exactTeam)) {

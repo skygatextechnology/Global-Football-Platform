@@ -8,7 +8,7 @@ import {
   buildHistoryFilterOptions,
   fetchHistoricalRecords,
   sortHistoricalRecords
-} from "./history-service.js?v=persistent-provider-cache-v1";
+} from "./history-service.js?v=history-through-today-v1";
 
 let activeDecade = "";
 let archiveRecords = [];

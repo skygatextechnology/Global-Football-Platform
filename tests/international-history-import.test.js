@@ -110,22 +110,42 @@ test("maps persisted API-Football fixtures into finished archive records", () =>
 });
 
 test("keeps only finished matches inside the selected decade and current year", () => {
-  const currentYear = new Date().getFullYear();
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const today = [
+    currentYear,
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0")
+  ].join("-");
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowDate = [
+    tomorrow.getFullYear(),
+    String(tomorrow.getMonth() + 1).padStart(2, "0"),
+    String(tomorrow.getDate()).padStart(2, "0")
+  ].join("-");
   const decadeStart = Math.floor(currentYear / 10) * 10;
   const dateRange = getHistoryDateRange({ decade: `${decadeStart}–${currentYear + 9}` });
   const records = [
     {
-      match_date: `${currentYear}-12-20`,
+      match_date: today,
       status: "finished",
       competitions: { name_en: "Cup", countries: { name_en: "Brazil" } },
       home_team: { name_en: "Brazil" },
       away_team: { name_en: "France" }
     },
-    { match_date: `${currentYear}-12-21`, status: "scheduled" },
+    {
+      match_date: tomorrowDate,
+      status: "finished",
+      competitions: { name_en: "Cup", countries: { name_en: "Brazil" } },
+      home_team: { name_en: "Brazil" },
+      away_team: { name_en: "France" }
+    },
     { match_date: `${currentYear + 1}-01-01`, status: "finished" }
   ];
 
   assert.equal(dateRange.endYear, currentYear);
+  assert.equal(dateRange.endDate, today);
   assert.deepEqual(filterCompletedHistoryRecords(records, dateRange), [records[0]]);
   assert.deepEqual(
     filterCompletedHistoryRecords(records, dateRange, { country: "brazil", competition: "cup", team: "france" }),
