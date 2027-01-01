@@ -70,7 +70,8 @@
 
 @media (max-width: 1100px) {
   .page-grid {
-    grid-template-columns: minmax(0, 1fr) 260px;
+    grid-template-columns: minmax(0, 1.35fr) minmax(250px, 0.65fr);
+    gap: 16px;
   }
   .left-sidebar {
     grid-column: 1 / -1;
@@ -87,7 +88,9 @@
     overflow-x: auto;
     overscroll-behavior-inline: contain;
     padding-bottom: 4px;
+    scrollbar-width: none;
   }
+  #confederationFilters::-webkit-scrollbar { display: none; }
   #confederationFilters li {
     flex: 0 0 auto;
   }
@@ -95,7 +98,12 @@
     white-space: nowrap;
   }
   #confederationFilters .sidebar-country-select {
-    width: 190px;
+    width: 180px;
+  }
+  .match-card {
+    grid-template-columns: 72px minmax(0, 1fr) 82px minmax(0, 1fr) 72px;
+    gap: 8px;
+    padding-inline: 10px;
   }
   .header-inner {
     height: auto;
@@ -106,6 +114,17 @@
   .header-inner .main-nav {
     order: 3;
     width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+  }
+  .header-inner .main-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .header-inner .main-nav .nav-link {
+    flex: 0 0 auto;
+    white-space: nowrap;
   }
   .header-controls {
     margin-inline-start: auto;
@@ -147,12 +166,16 @@
   .match-card {
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     gap: 8px;
+    padding: 12px;
   }
   .match-status,
   .match-actions {
     grid-column: 1 / -1;
     flex-direction: row;
     justify-content: space-between;
+  }
+  .match-card .match-actions .btn {
+    min-height: 40px;
   }
 }
 
@@ -163,32 +186,68 @@
 }
 
 @media (max-width: 600px) {
+  .container {
+    padding-inline: 12px;
+  }
+  .header-inner {
+    padding: 8px 12px;
+    gap: 6px 8px;
+  }
   .page-grid {
-    gap: 12px;
-    padding: 14px 0;
+    gap: 10px;
+    padding: 12px 0;
   }
   .header-inner .main-nav {
-    gap: 2px;
-    flex-wrap: wrap;
+    gap: 4px;
+    padding-bottom: 2px;
   }
   .nav-link {
     flex: 0 0 auto;
     justify-content: center;
-    padding-inline: 5px;
+    min-height: 40px;
+    padding-inline: 10px;
     font-size: 0.8125rem;
   }
+  .brand-logo {
+    flex-basis: 130px;
+    font-size: 0.86rem;
+  }
+  .brand-icon {
+    width: 30px;
+    height: 30px;
+  }
+  .header-controls {
+    gap: 6px;
+  }
+  .header-controls .control-select,
   .header-controls .btn {
-    padding-inline: 10px;
+    min-height: 40px;
+    padding-inline: 8px;
+    font-size: 0.8rem;
   }
   .toolbar-inner {
+    align-items: stretch;
     gap: 8px;
+    padding-block: 8px;
+  }
+  .toolbar-inner > div:first-child {
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 0.75rem;
+  }
+  .toolbar-inner > div:first-child span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .search-box {
-    flex: 1 0 100%;
+    flex: 0 0 100%;
     max-width: none;
   }
+  .search-input {
+    min-height: 44px;
+  }
   .panel {
-    padding: 14px;
+    padding: 14px 12px;
   }
   .panel-title {
     gap: 8px;
@@ -203,22 +262,103 @@
     overflow-wrap: anywhere;
   }
   .filter-tabs {
-    gap: 6px;
-    margin-bottom: 12px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+    padding-bottom: 3px;
   }
-  .filter-tabs .btn {
-    padding-inline: 10px;
-    font-size: 0.8125rem;
+  .filter-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .filter-tabs > .btn {
+    flex: 0 0 auto;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+  .page-grid #live .filter-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    overflow: visible;
+  }
+  .page-grid #live .filter-tabs > .btn {
+    min-width: 0;
+    padding-inline: 6px;
+    font-size: 0.78rem;
+  }
+  .page-grid #live .filter-tabs > .btn:last-child {
+    grid-column: 1 / -1;
+  }
+  #archiveDecades {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+  }
+  #archiveDecades::-webkit-scrollbar {
+    display: none;
   }
   .match-card {
-    padding: 10px 12px;
-    font-size: 0.8125rem;
+    gap: 6px;
+    padding: 10px;
+    font-size: 0.82rem;
   }
   .team {
     gap: 5px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .team-badge,
+  .team .team-image {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
   }
   .match-score {
     padding: 4px 6px;
+    font-size: 0.9rem;
+  }
+  .match-status {
+    align-items: center;
+    font-size: 0.74rem;
+  }
+  .match-actions {
+    justify-content: flex-end;
+  }
+  .match-actions .btn {
+    min-height: 40px;
+    padding-inline: 14px;
+  }
+  .standings-table {
+    table-layout: fixed;
+  }
+  .standings-table th:first-child,
+  .standings-table td:first-child {
+    width: 36px;
+  }
+  .standings-table th:nth-child(3),
+  .standings-table td:nth-child(3),
+  .standings-table th:nth-child(4),
+  .standings-table td:nth-child(4) {
+    width: 48px;
+    text-align: center;
+  }
+  .standings-team {
+    min-width: 0;
+  }
+  .standings-team > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .site-footer {
+    margin-top: 24px;
+    padding: 18px 0;
+    font-size: 0.8rem;
+  }
+  .footer-inner {
+    flex-direction: column;
+    gap: 8px;
   }
   .match-summary-teams {
     display: grid;

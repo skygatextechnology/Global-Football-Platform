@@ -1,6 +1,151 @@
 @media (max-width: 900px) {
-  .sgx-app-shell { flex-direction: column; }
-  .sgx-sidebar { width: 100%; border-inline-end: none; border-bottom: 1px solid var(--sgx-border); }
+  .sgx-app-shell {
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .sgx-sidebar {
+    width: 100%;
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand account"
+      "back new"
+      "nav nav"
+      "language status";
+    align-items: center;
+    gap: 8px 12px;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--sgx-border);
+    padding: 10px 14px;
+  }
+  .sgx-brand { grid-area: brand; min-width: 0; }
+  .sgx-logo-mark { width: 38px; height: 38px; flex: 0 0 38px; }
+  .sgx-brand h1 { font-size: 0.9rem; }
+  .sgx-sub { font-size: 0.7rem; }
+  .sgx-platform-link:not(#sgx-account-link) {
+    grid-area: back;
+    align-self: center;
+    font-size: 0.75rem;
+  }
+  #sgx-account-link {
+    grid-area: account;
+    justify-self: end;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+  #btn-new-chat {
+    grid-area: new;
+    justify-self: end;
+    min-height: 40px;
+    padding: 8px 12px;
+    white-space: nowrap;
+  }
+  .sgx-nav {
+    grid-area: nav;
+    min-width: 0;
+    flex-direction: row;
+    gap: 6px;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+  }
+  .sgx-nav::-webkit-scrollbar { display: none; }
+  .sgx-nav-item {
+    flex: 0 0 auto;
+    min-height: 42px;
+    padding: 8px 12px;
+    white-space: nowrap;
+    font-size: 0.8rem;
+  }
+  .sgx-language-section {
+    grid-area: language;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 0.78rem;
+  }
+  .sgx-language-section .sgx-select {
+    width: min(220px, 42vw);
+    min-height: 40px;
+    padding: 6px 8px;
+  }
+  .sgx-status-section {
+    grid-area: status;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px 10px;
+    margin: 0;
+  }
+  .sgx-status-pill { font-size: 0.68rem; }
+  .sgx-main { min-height: 0; overflow: hidden; }
+  .sgx-view { height: auto; min-height: 0; flex: 1; overflow: hidden; }
+  .sgx-view:not(#view-chat) { overflow-y: auto; }
+  .sgx-topbar { padding: 12px 16px; gap: 10px; }
+  .sgx-topbar h2 { font-size: 1.05rem; }
+  .sgx-topbar .sgx-muted { font-size: 0.76rem; }
+  .sgx-chat-messages { min-height: 0; padding: 16px; }
+  .sgx-chat-input-bar { padding: 10px 14px; gap: 8px; }
+  .sgx-chat-input-bar input { min-width: 0; min-height: 44px; }
+  .sgx-chat-input-bar button,
+  .sgx-topbar button { min-height: 42px; }
+  .sgx-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sgx-msg { max-width: 90%; }
+  .sgx-grid-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 16px; }
+  .sgx-live-ai-update { margin: 14px 16px 0; }
+  .sgx-fan-layout { min-height: 0; flex-direction: column; }
+  .sgx-fan-rooms {
+    width: 100%;
+    max-height: 126px;
+    flex: 0 0 auto;
+    flex-direction: row;
+    overflow-x: auto;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--sgx-border);
+    padding: 8px;
+  }
+  .sgx-fan-room-btn { flex: 0 0 170px; }
+  .sgx-fan-thread { min-height: 0; }
+}
+
+@media (max-width: 600px) {
+  .sgx-sidebar {
+    grid-template-areas:
+      "brand account"
+      "back new"
+      "nav nav"
+      "language language";
+    gap: 7px 8px;
+    padding: 8px 12px;
+  }
+  .sgx-nav-item { padding-inline: 10px; font-size: 0.76rem; }
+  .sgx-status-section { display: none; }
+  .sgx-language-section { justify-content: space-between; }
+  .sgx-language-section .sgx-select { flex: 0 1 220px; width: auto; }
+  .sgx-topbar { padding: 10px 12px; }
+  .sgx-topbar h2 { font-size: 0.98rem; }
+  .sgx-topbar .sgx-muted { max-width: 62vw; line-height: 1.35; }
+  .sgx-chat-messages { padding: 12px; }
+  .sgx-welcome h3 { font-size: 1.2rem; }
+  .sgx-welcome p { margin-bottom: 16px; font-size: 0.9rem; }
+  .sgx-quick-grid { gap: 8px; }
+  .sgx-quick-card { padding: 11px 8px; font-size: 0.82rem; }
+  .sgx-chat-input-bar { padding: 8px 10px; }
+  .sgx-chat-input-bar input { padding: 10px; font-size: 16px; }
+  .sgx-chat-input-bar button { padding: 8px 12px; }
+  .sgx-grid-cards { grid-template-columns: 1fr; padding: 12px; gap: 10px; }
+  .sgx-live-ai-update { margin: 10px 12px 0; padding: 14px; }
+  .sgx-msg { max-width: 94%; padding: 11px 13px; overflow-wrap: anywhere; }
+  .sgx-fan-rooms { max-height: 110px; }
+  .sgx-topbar input { min-width: 0; max-width: 46%; }
+}
+
+@media (max-width: 380px) {
+  #sgx-account-link { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
   .sgx-quick-grid { grid-template-columns: 1fr; }
-  .sgx-msg { max-width: 95%; }
 }

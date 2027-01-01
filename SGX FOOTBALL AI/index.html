@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="./assets/css/main.css?v=verified-account-gate-v1" />
   <link rel="stylesheet" href="./assets/css/chat.css?v=current-web-sources-v1" />
   <link rel="stylesheet" href="./assets/css/dashboard.css" />
-  <link rel="stylesheet" href="./assets/css/responsive.css" />
+  <link rel="stylesheet" href="./assets/css/responsive.css?v=mobile-tablet-v1" />
 </head>
 <body>
   <main id="sgx-auth-gate" class="sgx-auth-gate" role="status" aria-live="polite">
@@ -36,7 +36,7 @@
         <button class="sgx-nav-item" data-view="admin">Admin Dashboard</button>
       </nav>
 
-      <div class="sgx-sidebar-section">
+      <div class="sgx-sidebar-section sgx-language-section">
         <label for="lang-select">Language</label>
         <select id="lang-select" class="sgx-select">
           <option value="en">English (EN)</option>
@@ -46,7 +46,7 @@
         </select>
       </div>
 
-      <div class="sgx-sidebar-section">
+      <div class="sgx-sidebar-section sgx-status-section">
         <div class="sgx-status-pill">
           <span class="dot" id="supabase-dot"></span>
           <span id="supabase-status-text">Checking Supabase...</span>
