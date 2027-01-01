@@ -29,6 +29,7 @@
   "my_teams_country_unverified": "SportScore did not provide enough country information to verify this club.",
   "my_teams_already_saved": "This club is already in your favorites.",
   "my_teams_added_to_favorites": "Club added to your favorite teams.",
+  "my_teams_local_saved": "Saved in this browser. Live team details are temporarily unavailable from SportScore.",
   "my_teams_search_label": "Club or national team name",
   "my_teams_privacy": "Searches and selected teams are sent to SportScore. Coverage varies.",
   "my_teams_favorites": "Favorite teams",

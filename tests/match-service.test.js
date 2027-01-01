@@ -6,11 +6,62 @@ import {
   getUpcomingWindow,
   isUpcomingMatch,
   fetchUpcomingMatches,
+  fetchEspnLeagueMatches,
   fetchApiFootballLiveMatches,
   mergeMatchSources,
   normalizeEspnMatches,
   normalizeFootballDataMatches
 } from "../assets/js/match-service.js";
+
+test("falls back to the direct ESPN scoreboard when the Supabase proxy returns 403", async () => {
+  const originalFetch = globalThis.fetch;
+  const requestedUrls = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    requestedUrls.push(url);
+    if (url.pathname === "/functions/v1/provider-data-feed") {
+      return {
+        ok: false,
+        status: 502,
+        headers: { get: () => null },
+        json: async () => ({ error: "Provider HTTP 403" })
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        leagues: [{ name: "Spanish LALIGA" }],
+        events: [{
+          id: "la-liga-1",
+          date: "2041-01-02T18:00:00Z",
+          competitions: [{
+            competitors: [
+              { homeAway: "home", score: "2", team: { displayName: "Barcelona" } },
+              { homeAway: "away", score: "1", team: { displayName: "Real Madrid" } }
+            ],
+            status: { type: { state: "in" } }
+          }]
+        }]
+      })
+    };
+  };
+  try {
+    const result = await fetchEspnLeagueMatches(
+      { id: "esp.1", country: "Spain" }, "2041-01-02", 30000
+    );
+    assert.equal(requestedUrls.length, 2);
+    assert.equal(requestedUrls[0].searchParams.get("provider"), "espn");
+    assert.equal(requestedUrls[1].hostname, "site.api.espn.com");
+    assert.equal(requestedUrls[1].searchParams.get("dates"), "20410102");
+    assert.equal(result.data[0].competition, "Spanish LALIGA");
+    assert.equal(result.data[0].country, "Spain");
+    assert.equal(result.data[0].status, "live");
+    assert.equal(result.data[0].homeScore, 2);
+    assert.equal(result.data[0].awayScore, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 
 test("loads current API-Football live fixtures from the live endpoint", async () => {
   const originalFetch = globalThis.fetch;

@@ -56,6 +56,7 @@ test("searches, saves, displays and removes a favorite team", async () => {
         requestUrl.searchParams.get("provider") === "sportscore" &&
         requestUrl.searchParams.get("resource") === "search") return { ok: true, json: async () => {
       const name = requestUrl.searchParams.get("q");
+      if (name === "Barcelona") throw new Error("Provider HTTP 403");
       if (name === "Al Ahly SC") return { teams: [
         { name: "Al-Ahly", slug: "al-ahly", country: null, logo: "" },
         { name: "Al Ahly FC", slug: "al-ahly-fc", country: null, logo: "" }
@@ -117,7 +118,14 @@ test("searches, saves, displays and removes a favorite team", async () => {
     element("teamClub").listeners.change();
     assert.equal(element("addClubButton").disabled, false);
     await element("teamSearchForm").listeners.submit({ preventDefault() {} });
-    assert.match(element("searchStatus").textContent, /does not match the chosen country/);
+    assert.match(element("searchStatus").textContent, /saved in this browser/i);
+    const locallySaved = JSON.parse(values.get("gfp_favorite_teams"))[0];
+    assert.equal(locallySaved.name, "Barcelona");
+    assert.equal(locallySaved.country, "Spain");
+    assert.match(locallySaved.slug, /^local-/);
+    element("teamContent").listeners.click({
+      target: { closest: (selector) => selector === "#removeTeam" ? {} : null }
+    });
     assert.deepEqual(JSON.parse(values.get("gfp_favorite_teams") || "[]"), []);
     element("teamCountry").value = "England";
     element("teamCountry").listeners.change();

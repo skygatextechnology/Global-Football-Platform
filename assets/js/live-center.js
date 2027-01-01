@@ -5,7 +5,7 @@ import {
   fetchLiveMatches,
   isLiveStatus,
   subscribeToLiveMatchUpdates
-} from "./live-service.js?v=live-refresh-20s-v1";
+} from "./live-service.js?v=live-refresh-20s-v2";
 import { escapeHtml, formatDigits, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=arabic-all-results-v1";
 import { getLocalizedCompetitionName, getLocalizedCountryName, getLocalizedTeamName } from "./team-name-localization.js?v=arabic-all-results-v1";
 

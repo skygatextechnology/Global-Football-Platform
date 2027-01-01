@@ -7,6 +7,7 @@ import { fetchProviderData } from "./provider-data-service.js?v=persistent-provi
 
 const SUPABASE_FUNCTIONS_URL = "https://nwxqwsoquzwybtkuyhjz.supabase.co/functions/v1/football-feed";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tManoAIDLFu3WhvgLVRuaw_-An0GZtr";
+const ESPN_URL = "https://site.api.espn.com/apis/site/v2/sports/soccer";
 const ESPN_HISTORY_CACHE_TTL_MS = 30 * 60 * 1000;
 const UPCOMING_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const ESPN_LEAGUES = [
@@ -15,6 +16,7 @@ const ESPN_LEAGUES = [
   { id: "ksa.1", country: "Saudi Arabia" },
   { id: "chn.1", country: "China" },
   { id: "ind.1", country: "India" },
+  { id: "esp.1", country: "Spain" },
   { id: "tha.1", country: "Thailand" },
   { id: "afc.champions", country: "Asia" },
   { id: "usa.1", country: "United States" },
@@ -29,7 +31,6 @@ const ESPN_UPCOMING_LEAGUES = [
   ...ESPN_LEAGUES,
   { id: "eng.1", country: "England" },
   { id: "eng.2", country: "England" },
-  { id: "esp.1", country: "Spain" },
   { id: "ger.1", country: "Germany" },
   { id: "ita.1", country: "Italy" },
   { id: "fra.1", country: "France" },
@@ -146,23 +147,44 @@ export function normalizeEspnMatches(payload, league) {
   });
 }
 
-async function fetchEspnLeagueMatches(league, date, cacheTtlMs) {
+async function fetchEspnScoreboard(league, date, signal) {
+  try {
+    const payload = await fetchProviderData({
+      provider: "espn",
+      resource: "scoreboard",
+      league: league.id,
+      date
+    }, { signal });
+    if (!Array.isArray(payload.events)) throw new Error(`ESPN ${league.id} returned an invalid scoreboard`);
+    return payload;
+  } catch (proxyError) {
+    const proxyMessage = proxyError instanceof Error ? proxyError.message : String(proxyError);
+    if (!/HTTP 403\b/.test(proxyMessage)) throw proxyError;
+
+    const url = new URL(`${ESPN_URL}/${encodeURIComponent(league.id)}/scoreboard`);
+    url.search = new URLSearchParams({ dates: date, limit: "1000" }).toString();
+    try {
+      const response = await fetch(url, { signal });
+      if (!response.ok) throw new Error(`Direct ESPN HTTP ${response.status}`);
+      const payload = await response.json();
+      if (!Array.isArray(payload.events)) throw new Error(`ESPN ${league.id} returned an invalid direct scoreboard`);
+      return payload;
+    } catch (directError) {
+      const directMessage = directError instanceof Error ? directError.message : String(directError);
+      throw new Error(`ESPN proxy denied the request (${proxyMessage}); direct ESPN fallback failed (${directMessage})`);
+    }
+  }
+}
+
+export async function fetchEspnLeagueMatches(league, date, cacheTtlMs, live = false) {
   const dateKey = date.replace(/-/g, "");
   return dedupedFetch(
-    `espn_matches_${league.id}_${dateKey}`,
+    `espn_matches_${league.id}_${dateKey}${live ? "_live" : ""}`,
     async () => {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 20000);
       try {
-        const payload = await fetchProviderData({
-          provider: "espn",
-          resource: "scoreboard",
-          league: league.id,
-          date: dateKey
-        }, {
-          signal: controller.signal
-        });
-        if (!Array.isArray(payload.events)) throw new Error(`ESPN ${league.id} returned an invalid scoreboard`);
+        const payload = await fetchEspnScoreboard(league, dateKey, controller.signal);
         return normalizeEspnMatches(payload, league);
       } finally {
         clearTimeout(timeout);
@@ -237,16 +259,25 @@ export async function fetchUpcomingMatches(now = new Date()) {
   return { matches: mergeMatchSources(...groups), errors, available: errors.length < requests.length };
 }
 
-async function fetchEspnMatches(date) {
+async function fetchEspnMatches(date, includeLive = false) {
   const window = getEspnHistoryWindow(new Date());
+  const todayKey = window.today.replace(/-/g, "");
   const dates = date
     ? [{ value: date, cacheTtlMs: APP_CONFIG.providerRefreshIntervalMs }]
     : [
         ...window.months.map((month) => ({ value: month, cacheTtlMs: ESPN_HISTORY_CACHE_TTL_MS, history: true })),
-        { value: window.today, cacheTtlMs: APP_CONFIG.providerRefreshIntervalMs }
+        {
+          value: window.today,
+          cacheTtlMs: includeLive ? APP_CONFIG.liveRefreshIntervalMs : APP_CONFIG.providerRefreshIntervalMs
+        }
       ];
   const requests = dates.flatMap(({ value, cacheTtlMs }) =>
-    ESPN_LEAGUES.map((league) => fetchEspnLeagueMatches(league, value, cacheTtlMs))
+    ESPN_LEAGUES.map((league) => fetchEspnLeagueMatches(
+      league,
+      value,
+      includeLive && value.replace(/-/g, "") === todayKey ? APP_CONFIG.liveRefreshIntervalMs : cacheTtlMs,
+      includeLive && value.replace(/-/g, "") === todayKey
+    ))
   );
   const results = await Promise.allSettled(requests);
   const matches = [];
@@ -723,9 +754,9 @@ export async function fetchMatches({ date, includeLive = false } = {}) {
     {
       name: "ESPN",
       fetch: () => fetchProviderWithCooldown(
-        `ESPN:${date || "recent"}`,
-        () => fetchEspnMatches(date),
-        APP_CONFIG.providerRefreshIntervalMs
+        `ESPN:${includeLive ? "live:" : ""}${date || "recent"}`,
+        () => fetchEspnMatches(date, includeLive),
+        includeLive ? APP_CONFIG.liveRefreshIntervalMs : APP_CONFIG.providerRefreshIntervalMs
       )
     },
     {

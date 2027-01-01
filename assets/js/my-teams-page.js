@@ -7,7 +7,7 @@ import {
   getLocalizedTeamName
 } from "./team-name-localization.js?v=arabic-all-results-v1";
 import { fetchSportScoreTeam, searchSportScoreTeams } from "./sportscore-service.js?v=persistent-provider-cache-v1";
-import { loadClubDirectory } from "./history-team-images.js?v=my-teams-v3";
+import { loadClubDirectory, safeTeamLogoUrl } from "./history-team-images.js?v=my-teams-v3";
 import { MAX_FAVORITES, readFavorites, saveFavorites, splitTeamMatches } from "./favorites-service.js?v=my-teams-v2";
 import { fetchPremierLeagueStandings } from "./standings-service.js?v=persistent-provider-cache-v1";
 import { dedupedFetch } from "./cache-service.js";
@@ -151,6 +151,55 @@ function normalizeClubName(name) {
     .join(" ");
 }
 
+function localFavoriteSlug(country, club) {
+  const identity = `${country}\u0000${club}`;
+  let hash = 2166136261;
+  for (let index = 0; index < identity.length; index += 1) {
+    hash = Math.imul(hash ^ identity.charCodeAt(index), 16777619) >>> 0;
+  }
+  const readable = `${country}-${club}`.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 100);
+  return `local-${readable || "team"}-${hash.toString(36)}`;
+}
+
+function addLocalFavorite(country, name) {
+  const clubKey = normalizeClubName(name);
+  const countryKey = normalizeCountryName(country);
+  const existing = favorites.find((team) =>
+    normalizeClubName(team.name) === clubKey && normalizeCountryName(team.country) === countryKey
+  );
+  if (existing) {
+    searchStatus = t("my_teams_already_saved", "This club is already in your favorites.");
+    renderSearch();
+    loadTeam(existing.slug);
+    return;
+  }
+
+  const directoryClub = teamDirectory?.countries?.[country]
+    ?.find((club) => Array.isArray(club.names) && club.names.includes(name));
+  const team = {
+    name,
+    slug: localFavoriteSlug(country, name),
+    country,
+    logo: safeTeamLogoUrl(directoryClub?.logo)
+  };
+  if (!updateFavorites([...favorites, team])) return;
+  selectedSlug = team.slug;
+  profile = { team, matches: [], squad: [] };
+  standing = null;
+  standingError = false;
+  profileStatus = t(
+    "my_teams_local_saved",
+    "Saved in this browser. Live team details are temporarily unavailable from SportScore."
+  );
+  searchStatus = profileStatus;
+  document.getElementById("teamClub").value = "";
+  document.getElementById("addClubButton").disabled = true;
+  renderSearch();
+  renderFavorites();
+  renderProfile();
+}
+
 function storageError(error) {
   console.error("Unable to use saved favorites:", error);
   const status = document.getElementById("storageStatus");
@@ -170,6 +219,22 @@ function updateFavorites(next) {
 }
 
 async function loadTeam(slug, refresh = false) {
+  if (slug.startsWith("local-")) {
+    const team = favorites.find((favorite) => favorite.slug === slug);
+    if (!team) return;
+    profileRequest += 1;
+    selectedSlug = slug;
+    profile = { team, matches: [], squad: [] };
+    standing = null;
+    standingError = false;
+    profileStatus = t(
+      "my_teams_local_saved",
+      "Saved in this browser. Live team details are temporarily unavailable from SportScore."
+    );
+    renderFavorites();
+    renderProfile();
+    return;
+  }
   const request = ++profileRequest;
   selectedSlug = slug;
   if (!refresh) {
@@ -276,6 +341,17 @@ async function bootstrap() {
       renderSearch();
       return;
     }
+    const selectedClubKey = normalizeClubName(club);
+    const existing = favorites.find((team) =>
+      normalizeClubName(team.name) === selectedClubKey &&
+      normalizeCountryName(team.country) === normalizeCountryName(country)
+    );
+    if (existing) {
+      searchStatus = t("my_teams_already_saved", "This club is already in your favorites.");
+      renderSearch();
+      loadTeam(existing.slug);
+      return;
+    }
     searchStatus = t("my_teams_searching", "Searching for the selected club...");
     renderSearch();
     try {
@@ -286,22 +362,17 @@ async function bootstrap() {
         (!team.country || normalizeCountryName(team.country) === normalizeCountryName(country)));
       const unique = [...new Map(candidates.map((team) => [team.slug, team])).values()];
       if (!unique.length) {
-        searchStatus = t("my_teams_club_unavailable", "This club is not currently available from SportScore. Choose another club.");
-        renderSearch();
+        addLocalFavorite(country, club);
         return;
       }
       const verifiedCandidates = [];
       const verificationErrors = [];
-      let countryUnverified = false;
       for (const candidate of unique) {
         try {
           const result = await fetchSportScoreTeam(candidate.slug);
           if (request !== searchRequest) return;
           const actualCountry = result.data.team.country;
-          if (!actualCountry) {
-            countryUnverified = true;
-            continue;
-          }
+          if (!actualCountry) continue;
           if (normalizeCountryName(actualCountry) !== normalizeCountryName(country)) continue;
           if (normalizeClubName(result.data.team.name) !== clubKey) continue;
           verifiedCandidates.push({ candidate, team: result.data.team });
@@ -313,12 +384,7 @@ async function bootstrap() {
         throw verificationErrors[0];
       }
       if (verifiedCandidates.length !== 1) {
-        searchStatus = verifiedCandidates.length > 1
-          ? t("my_teams_team_ambiguous", "More than one matching team was found. Choose a different club entry.")
-          : countryUnverified
-            ? t("my_teams_country_unverified", "SportScore did not provide enough country information to verify this club.")
-            : t("my_teams_country_mismatch", "The selected team does not match the chosen country.");
-        renderSearch();
+        addLocalFavorite(country, club);
         return;
       }
       const { candidate, team: verifiedTeam } = verifiedCandidates[0];
@@ -343,7 +409,7 @@ async function bootstrap() {
     } catch (error) {
       if (request !== searchRequest) return;
       console.error("Unable to search teams:", error);
-      searchStatus = t("my_teams_search_error", "Team search is unavailable. Please try again.");
+      addLocalFavorite(country, club);
     }
     renderSearch();
   });
