@@ -12,6 +12,8 @@ test("searches, saves, displays and removes a favorite team", async () => {
   };
   const values = new Map();
   const elements = new Map();
+  let barcelonaSearchAvailable = false;
+  let barcelonaCountry = "England";
   let releaseDirectory;
   let directoryRequested = false;
   const directoryData = new Promise((resolve) => { releaseDirectory = resolve; });
@@ -58,7 +60,10 @@ test("searches, saves, displays and removes a favorite team", async () => {
         requestUrl.searchParams.get("provider") === "sportscore" &&
         requestUrl.searchParams.get("resource") === "search") return { ok: true, json: async () => {
       const name = requestUrl.searchParams.get("q");
-      if (name === "Barcelona") throw new Error("Provider HTTP 403");
+      if (name === "Barcelona") {
+        if (!barcelonaSearchAvailable) throw new Error("Provider HTTP 403");
+        return { teams: [{ name: "Barcelona", slug: "barcelona", country: "Spain", logo: "" }] };
+      }
       if (name === "Al Ahly SC") return { teams: [
         { name: "Al-Ahly", slug: "al-ahly", country: null, logo: "" },
         { name: "Al Ahly FC", slug: "al-ahly-fc", country: null, logo: "" }
@@ -70,23 +75,28 @@ test("searches, saves, displays and removes a favorite team", async () => {
     } };
     if (requestUrl.pathname === "/functions/v1/provider-data-feed" &&
         requestUrl.searchParams.get("provider") === "sportscore" &&
-        requestUrl.searchParams.get("resource") === "team") return { ok: true, json: async () => ({
-      team: {
-        name: ({
-          arsenal: "Arsenal",
-          "manchester-city": "Manchester City",
-          barcelona: "Barcelona",
-          "al-ahly": "Al-Ahly",
-          "al-ahly-fc": "Al Ahly FC"
-        })[new URL(url).searchParams.get("slug")],
-        slug: requestUrl.searchParams.get("slug"),
-        country: requestUrl.searchParams.get("slug") === "al-ahly" ? "Jordan" :
-          requestUrl.searchParams.get("slug") === "barcelona" ? "England" :
-            requestUrl.searchParams.get("slug") === "al-ahly-fc" ? "Egypt" : "England"
-      },
-      matches: [match("past1", -86400000, "finished"), match("future1", 86400000, "upcoming")],
-      squad: [{ name: "Example Player", position: "Forward" }]
-    }) };
+        requestUrl.searchParams.get("resource") === "team") return { ok: true, json: async () => {
+      const slug = requestUrl.searchParams.get("slug");
+      const name = ({
+        arsenal: "Arsenal",
+        "manchester-city": "Manchester City",
+        barcelona: "Barcelona",
+        "al-ahly": "Al-Ahly",
+        "al-ahly-fc": "Al Ahly FC"
+      })[slug];
+      return {
+        team: {
+          name,
+          slug,
+          country: slug === "al-ahly" ? "Jordan" :
+            slug === "barcelona" ? barcelonaCountry :
+              slug === "al-ahly-fc" ? "Egypt" : "England"
+        },
+        matches: [match("past1", -86400000, "finished"), match("future1", 86400000, "upcoming")]
+          .map((teamMatch) => ({ ...teamMatch, home: name, home_slug: slug })),
+        squad: [{ name: "Example Player", position: "Forward" }]
+      };
+    } };
     if (requestUrl.pathname === "/functions/v1/provider-data-feed" &&
         requestUrl.searchParams.get("provider") === "openligadb") return { ok: true, json: async () =>
       [{ teamName: "Arsenal", matches: 10, points: 20 }] };
@@ -142,6 +152,19 @@ test("searches, saves, displays and removes a favorite team", async () => {
     assert.equal(locallySaved.name, "Barcelona");
     assert.equal(locallySaved.country, "Spain");
     assert.match(locallySaved.slug, /^local-/);
+    assert.match(element("teamContent").innerHTML, /Historical matches/);
+    barcelonaSearchAvailable = true;
+    barcelonaCountry = "Spain";
+    element("favoriteTeams").listeners.click({
+      target: { closest: () => ({ dataset: { select: locallySaved.slug } }) }
+    });
+    for (let attempt = 0; attempt < 100 && !element("teamContent").innerHTML.includes("Sample opponent"); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.match(element("teamContent").innerHTML, /Barcelona/);
+    assert.match(element("teamContent").innerHTML, /Finished matches/);
+    assert.match(element("teamContent").innerHTML, /Upcoming/);
+    assert.match(element("teamContent").innerHTML, /Sample opponent/);
     element("teamContent").listeners.click({
       target: { closest: (selector) => selector === "#removeTeam" ? {} : null }
     });

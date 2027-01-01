@@ -27,6 +27,7 @@ let teamDirectory = null;
 let historyRequest = 0;
 let historyDecade = "";
 let teamHistory = null;
+const localProviderSlugs = new Map();
 
 const text = (key, fallback) => escapeHtml(t(key, fallback));
 
@@ -314,6 +315,34 @@ function updateFavorites(next) {
   }
 }
 
+async function resolveLocalFavorite(team, request, slug) {
+  const expectedName = normalizeClubName(team.name);
+  const expectedCountry = normalizeCountryName(team.country);
+  const search = await searchSportScoreTeams(team.name);
+  if (request !== profileRequest || selectedSlug !== slug) return null;
+
+  const candidates = search.data.filter((candidate) =>
+    normalizeClubName(candidate.name) === expectedName &&
+    (!candidate.country || normalizeCountryName(candidate.country) === expectedCountry)
+  );
+  const verified = [];
+  const verificationErrors = [];
+  for (const candidate of candidates) {
+    try {
+      const result = await fetchSportScoreTeam(candidate.slug);
+      if (request !== profileRequest || selectedSlug !== slug) return null;
+      const actual = result.data.team;
+      if (!actual.country || normalizeCountryName(actual.country) !== expectedCountry ||
+          normalizeClubName(actual.name) !== expectedName) continue;
+      verified.push(result);
+    } catch (error) {
+      verificationErrors.push(error);
+    }
+  }
+  if (verificationErrors.length) throw verificationErrors[0];
+  return verified.length === 1 ? verified[0] : null;
+}
+
 async function loadTeam(slug, refresh = false) {
   if (selectedSlug !== slug) {
     historyRequest += 1;
@@ -322,16 +351,45 @@ async function loadTeam(slug, refresh = false) {
   if (slug.startsWith("local-")) {
     const team = favorites.find((favorite) => favorite.slug === slug);
     if (!team) return;
-    profileRequest += 1;
+    const request = ++profileRequest;
     selectedSlug = slug;
-    profile = { team, matches: [], squad: [] };
+    if (!refresh || !profile) {
+      profile = { team, matches: [], squad: [] };
+      profileStatus = t(
+        "my_teams_local_saved",
+        "Saved in this browser. Live team details are temporarily unavailable from SportScore."
+      );
+    }
     standing = null;
     standingError = false;
-    profileStatus = t(
-      "my_teams_local_saved",
-      "Saved in this browser. Live team details are temporarily unavailable from SportScore."
-    );
     renderFavorites();
+    renderProfile();
+    try {
+      const providerSlug = localProviderSlugs.get(slug);
+      const result = providerSlug
+        ? await fetchSportScoreTeam(providerSlug)
+        : await resolveLocalFavorite(team, request, slug);
+      if (request !== profileRequest || selectedSlug !== slug) return;
+      if (result) {
+        profile = result.data;
+        localProviderSlugs.set(slug, result.data.team.slug);
+        profileStatus = result.stale || result.data.invalid
+          ? t("my_teams_partial", "Some team data may be delayed or incomplete.")
+          : "";
+      } else {
+        profileStatus = t(
+          "my_teams_local_data_unavailable",
+          "This team is saved locally, but no verified live or fixture profile was found. Try again later."
+        );
+      }
+    } catch (error) {
+      if (request !== profileRequest || selectedSlug !== slug) return;
+      console.error("Unable to load provider data for saved team:", error);
+      profileStatus = t(
+        "my_teams_local_data_unavailable",
+        "This team is saved locally, but no verified live or fixture profile was found. Try again later."
+      );
+    }
     renderProfile();
     return;
   }
@@ -413,7 +471,7 @@ async function bootstrap() {
     storageError(error);
   }
   const [languageResult, directoryResult] = await Promise.allSettled([
-    loadLanguage(language.value, { version: "my-teams-history-v1" }),
+    loadLanguage(language.value, { version: "my-teams-provider-link-v2" }),
     loadClubDirectory()
   ]);
   if (languageResult.status === "rejected") throw languageResult.reason;
@@ -438,7 +496,7 @@ async function bootstrap() {
 
   document.getElementById("themeToggleBtn").addEventListener("click", toggleTheme);
   language.addEventListener("change", async () => {
-    await loadLanguage(language.value, { version: "my-teams-history-v1" });
+    await loadLanguage(language.value, { version: "my-teams-provider-link-v2" });
     renderCountryOptions();
     renderFavorites();
     renderSearch();

@@ -30,6 +30,7 @@
   "my_teams_already_saved": "Ce club figure déjà dans vos favoris.",
   "my_teams_added_to_favorites": "Club ajouté à vos équipes favorites.",
   "my_teams_local_saved": "Équipe enregistrée dans ce navigateur. Les données en direct de SportScore sont temporairement indisponibles.",
+  "my_teams_local_data_unavailable": "Cette équipe est enregistrée localement, mais aucun profil vérifié de matchs en direct ou à venir n’a été trouvé. Réessayez plus tard.",
   "my_teams_search_label": "Nom du club ou de la sélection",
   "my_teams_privacy": "Les recherches et les équipes sélectionnées sont envoyées à SportScore. La couverture varie.",
   "my_teams_favorites": "Équipes favorites",
