@@ -23,6 +23,11 @@
   background: var(--accent-bg);
 }
 
+#confederationFilters .sidebar-country-select {
+  width: 100%;
+  min-height: 44px;
+}
+
 .match-card {
   grid-template-columns: 90px minmax(0, 1fr) 110px minmax(0, 1fr) 90px;
 }
@@ -88,6 +93,9 @@
   }
   #confederationFilters .sidebar-item {
     white-space: nowrap;
+  }
+  #confederationFilters .sidebar-country-select {
+    width: 190px;
   }
   .header-inner {
     height: auto;

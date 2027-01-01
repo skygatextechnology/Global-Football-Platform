@@ -80,15 +80,16 @@ test("SGX Football AI can return to the main platform and loads its shared Supab
   assert.match(html, /id="backend-status-text"/);
 });
 
-test("region filters are keyboard-operable buttons with an initial selection", async () => {
+test("confederation dropdowns list countries and retain the all-countries selection", async () => {
   const html = await readFile(new URL("../matches.html", import.meta.url), "utf8");
   const filters = html.match(/<ul class="sidebar-list" id="confederationFilters">([\s\S]*?)<\/ul>/)?.[1];
   assert.ok(filters);
-  const items = [...filters.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((match) => match[1]);
-  assert.ok(items.length > 1);
-  assert.ok(items.every((item) => /<button\b[^>]*type="button"[^>]*aria-pressed="(?:true|false)"/.test(item)));
-  assert.match(items[0], /data-confederation="all" aria-pressed="true"/);
-  assert.ok(items.slice(1).every((item) => item.includes('aria-pressed="false"')));
+  assert.match(filters, /data-confederation="all" aria-pressed="true"/);
+  assert.match(filters, /data-country="Australia" aria-pressed="false"/);
+  const pickers = [...filters.matchAll(/<select\b[^>]*data-country-picker="([^"]+)"[^>]*aria-label="[^"]+"/g)]
+    .map((match) => match[1]);
+  assert.deepEqual(pickers, ["UEFA", "AFC", "CAF", "CONMEBOL", "CONCACAF", "OFC"]);
+  assert.match(await readFile(new URL("../assets/js/app.js", import.meta.url), "utf8"), /value="__all__"/);
 });
 
 test("standings use worldwide country and league selectors without filtering matches", async () => {

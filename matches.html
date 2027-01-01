@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="./assets/css/homepage.css?v=worldwide-standings-v1" />
   <link rel="stylesheet" href="./assets/css/matches.css" />
   <link rel="stylesheet" href="./assets/css/team-images.css?v=dashboard-images-v1" />
-  <link rel="stylesheet" href="./assets/css/responsive.css?v=mobile-v2" />
+  <link rel="stylesheet" href="./assets/css/responsive.css?v=country-dropdowns-v3" />
   <link rel="stylesheet" href="./assets/css/rtl.css" />
   <link rel="stylesheet" href="./assets/css/back-to-top.css" />
   <script defer src="./assets/js/back-to-top.js"></script>
@@ -78,13 +78,13 @@
         <p class="filter-scroll-hint" data-i18n="sidebar_scroll_hint">Swipe to see more filters</p>
         <ul class="sidebar-list" id="confederationFilters">
           <li><button type="button" class="sidebar-item active" data-confederation="all" aria-pressed="true">🌐 <span data-i18n="sidebar_all_countries">All Countries</span></button></li>
-          <li><button type="button" class="sidebar-item" data-confederation="UEFA" aria-pressed="false">🌍 <span data-i18n="sidebar_europe">Europe</span> (UEFA)</button></li>
-          <li><button type="button" class="sidebar-item" data-confederation="AFC" aria-pressed="false">🌏 <span data-i18n="sidebar_asia">Asia</span> (AFC)</button></li>
+          <li><select id="countryPicker-UEFA" class="control-select sidebar-country-select" data-country-picker="UEFA" aria-label="European countries"><option value="">🌍 Europe (UEFA)</option></select></li>
+          <li><select id="countryPicker-AFC" class="control-select sidebar-country-select" data-country-picker="AFC" aria-label="Asian countries"><option value="">🌏 Asia (AFC)</option></select></li>
           <li><button type="button" class="sidebar-item" data-country="Australia" aria-pressed="false">🌏 <span data-i18n="sidebar_australia">Australia</span></button></li>
-          <li><button type="button" class="sidebar-item" data-confederation="CAF" aria-pressed="false">🌍 <span data-i18n="sidebar_africa">Africa</span> (CAF)</button></li>
-          <li><button type="button" class="sidebar-item" data-confederation="CONMEBOL" aria-pressed="false">🌎 <span data-i18n="sidebar_americas">Americas</span> (CONMEBOL)</button></li>
-          <li><button type="button" class="sidebar-item" data-confederation="CONCACAF" aria-pressed="false">🌎 <span data-i18n="sidebar_north_america">North America</span> (CONCACAF)</button></li>
-          <li><button type="button" class="sidebar-item" data-confederation="OFC" aria-pressed="false">🌏 <span data-i18n="sidebar_oceania">Oceania</span> (OFC)</button></li>
+          <li><select id="countryPicker-CAF" class="control-select sidebar-country-select" data-country-picker="CAF" aria-label="African countries"><option value="">🌍 Africa (CAF)</option></select></li>
+          <li><select id="countryPicker-CONMEBOL" class="control-select sidebar-country-select" data-country-picker="CONMEBOL" aria-label="South American countries"><option value="">🌎 Americas (CONMEBOL)</option></select></li>
+          <li><select id="countryPicker-CONCACAF" class="control-select sidebar-country-select" data-country-picker="CONCACAF" aria-label="North American countries"><option value="">🌎 North America (CONCACAF)</option></select></li>
+          <li><select id="countryPicker-OFC" class="control-select sidebar-country-select" data-country-picker="OFC" aria-label="Oceanian countries"><option value="">🌏 Oceania (OFC)</option></select></li>
         </ul>
       </aside>
 
@@ -149,6 +149,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./assets/js/app.js?v=live-team-alias-dedup-v2"></script>
+  <script type="module" src="./assets/js/app.js?v=country-dropdowns-v3"></script>
 </body>
 </html>

@@ -94,6 +94,14 @@ const COUNTRY_CONFEDERATIONS = {
   "Mexico": "CONCACAF", "Panama": "CONCACAF", "United States": "CONCACAF",
   "New Zealand": "OFC"
 };
+const COUNTRY_PICKER_REGIONS = [
+  { code: "UEFA", icon: "🌍", label: "sidebar_europe", fallback: "Europe" },
+  { code: "AFC", icon: "🌏", label: "sidebar_asia", fallback: "Asia" },
+  { code: "CAF", icon: "🌍", label: "sidebar_africa", fallback: "Africa" },
+  { code: "CONMEBOL", icon: "🌎", label: "sidebar_americas", fallback: "Americas" },
+  { code: "CONCACAF", icon: "🌎", label: "sidebar_north_america", fallback: "North America" },
+  { code: "OFC", icon: "🌏", label: "sidebar_oceania", fallback: "Oceania" }
+];
 
 function getMatchConfederation(match) {
   const country = String(match.country || "").trim();
@@ -123,6 +131,53 @@ function getMatchConfederation(match) {
   if (["Israel"].includes(normalized)) return "UEFA";
   if (normalized === "CAF") return "CAF";
   return "other";
+}
+
+function renderCountryPickers() {
+  const lang = document.documentElement.getAttribute("lang") || "en";
+  const countries = new Set([
+    ...Object.keys(COUNTRY_CONFEDERATIONS),
+    ...allMatches.map((match) => match.country),
+    ...sportScoreMatches.map((match) => match.country),
+    ...highlightlyMatches.map((match) => match.country),
+    ...standingsLeagues.map((league) => league.country),
+    selectedCountry
+  ].filter(Boolean));
+  const nonCountryLabels = new Set(["Asia", "CAF", "CONCACAF", "CONMEBOL", "OFC", "UEFA"]);
+
+  for (const region of COUNTRY_PICKER_REGIONS) {
+    const select = document.getElementById(`countryPicker-${region.code}`);
+    if (!select) continue;
+    const regionName = t(region.label, region.fallback);
+    const regionCountries = [...countries]
+      .filter((country) => {
+        if (nonCountryLabels.has(country)) return false;
+        return COUNTRY_CONFEDERATIONS[country] === region.code ||
+          getMatchConfederation({ country }) === region.code;
+      })
+      .sort((a, b) => a.localeCompare(b));
+    select.innerHTML = `<option value="">${escapeHtml(`${region.icon} ${regionName} (${region.code})`)}</option>` +
+      `<option value="__all__">${escapeHtml(`All ${regionName} (${region.code})`)}</option>` +
+      regionCountries.map((country) =>
+        `<option value="${escapeHtml(country)}">${escapeHtml(getLocalizedCountryName(country, lang))}</option>`
+      ).join("");
+
+    if (selectedCountry && regionCountries.includes(selectedCountry)) {
+      select.value = selectedCountry;
+    } else {
+      select.value = selectedConfederation === region.code ? "__all__" : "";
+    }
+  }
+}
+
+function syncCountryFilterButtons() {
+  document.querySelectorAll("[data-confederation], [data-country]").forEach((button) => {
+    const selected = button.hasAttribute("data-country")
+      ? button.getAttribute("data-country") === selectedCountry
+      : selectedConfederation === button.getAttribute("data-confederation") && !selectedCountry;
+    button.classList.toggle("active", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
 }
 
 function renderCurrentDate() {
@@ -339,6 +394,7 @@ async function refreshHighlightlyMatches() {
     highlightlyResult = { available: false, errors: true, truncated: false };
   } finally {
     highlightlyRefreshInProgress = false;
+    renderCountryPickers();
     renderHighlightlyNotice();
     renderSourceBanner();
     renderMatches();
@@ -357,6 +413,7 @@ async function refreshSportScoreMatches() {
     sportScoreResult = { available: false, errors: 1, truncated: false };
   } finally {
     sportScoreRefreshInProgress = false;
+    renderCountryPickers();
     renderSportScoreNotice();
     renderSourceBanner();
     renderMatches();
@@ -395,6 +452,7 @@ async function refreshMatches() {
     lastUpdatedAt = result.lastUpdated;
 
     hasVerifiedMatches = result.source !== "demo" && result.source !== "demo-fallback";
+    renderCountryPickers();
     renderSourceBanner();
     renderSyncStatus();
     renderMatches();
@@ -449,6 +507,7 @@ async function loadStandingsDirectory() {
     standingsLeagues = directory.leagues;
     standingsDirectoryNote = directory.note;
     standingsDirectoryFailed = false;
+    renderCountryPickers();
     const previousSelection = `${selectedStandingsCountry}\u0000${selectedStandingsLeague}`;
     renderStandingsDirectory();
     const currentSelection = `${selectedStandingsCountry}\u0000${selectedStandingsLeague}`;
@@ -575,6 +634,7 @@ async function bootstrap() {
   if (langSelect) langSelect.value = initialLang;
 
   await loadLanguage(initialLang, { version: "worldwide-standings-v1" });
+  renderCountryPickers();
   renderCurrentDate();
   renderStandingsDirectory();
   renderStandings();
@@ -586,6 +646,7 @@ async function bootstrap() {
 
   langSelect?.addEventListener("change", async (e) => {
     await loadLanguage(e.target.value, { version: "worldwide-standings-v1" });
+    renderCountryPickers();
     renderCurrentDate();
     renderMatches();
     renderStandingsDirectory();
@@ -615,13 +676,27 @@ async function bootstrap() {
 
   document.querySelectorAll("[data-confederation], [data-country]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-confederation], [data-country]").forEach((item) => {
-        const selected = item === btn;
-        item.classList.toggle("active", selected);
-        item.setAttribute("aria-pressed", String(selected));
-      });
       selectedConfederation = btn.getAttribute("data-confederation") || "all";
       selectedCountry = btn.getAttribute("data-country") || "";
+      renderCountryPickers();
+      syncCountryFilterButtons();
+      visibleMatchLimit = MATCH_PAGE_SIZE;
+      renderMatches();
+    });
+  });
+
+  document.querySelectorAll("[data-country-picker]").forEach((select) => {
+    select.addEventListener("change", () => {
+      const region = select.getAttribute("data-country-picker");
+      if (select.value === "__all__") {
+        selectedConfederation = region;
+        selectedCountry = "";
+      } else {
+        selectedConfederation = "all";
+        selectedCountry = select.value;
+      }
+      renderCountryPickers();
+      syncCountryFilterButtons();
       visibleMatchLimit = MATCH_PAGE_SIZE;
       renderMatches();
     });
