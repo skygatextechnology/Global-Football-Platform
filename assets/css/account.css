@@ -41,6 +41,34 @@
   font-size: 0.875rem;
 }
 
+.account-hint {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  margin-top: -6px;
+}
+
+.password-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  cursor: pointer;
+}
+
+.password-toggle input { accent-color: var(--accent); }
+
+.account-link-button {
+  align-self: flex-start;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 0.875rem;
+  padding: 4px 0;
+}
+
+.account-link-button:hover { text-decoration: underline; }
+
 .account-form [type="submit"] { margin-top: 8px; }
 .account-form [disabled],
 .account-tabs [disabled],
@@ -63,6 +91,10 @@
 .account-destinations a {
   color: var(--accent);
   font-size: 0.875rem;
+}
+
+.account-destinations .account-cancel {
+  color: var(--text-primary);
 }
 
 .account-destinations a:hover { text-decoration: underline; }

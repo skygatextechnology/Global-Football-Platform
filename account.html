@@ -40,25 +40,40 @@
         </div>
 
         <form id="loginForm" class="account-form">
-          <label for="loginEmail">Email</label>
-          <input id="loginEmail" class="search-input" type="email" autocomplete="email" required />
+          <label for="loginIdentifier">Username or email</label>
+          <input id="loginIdentifier" class="search-input" type="text" autocomplete="username" required />
           <label for="loginPassword">Password</label>
           <input id="loginPassword" class="search-input" type="password" autocomplete="current-password" required />
+          <label class="password-toggle"><input type="checkbox" data-password-targets="loginPassword" /> Show password</label>
           <button class="btn btn-primary" type="submit">Sign in</button>
+          <button id="forgotPasswordButton" class="account-link-button" type="button">Forgot password?</button>
         </form>
 
         <form id="registerForm" class="account-form" hidden>
-          <label for="registerName">Display name</label>
-          <input id="registerName" class="search-input" type="text" autocomplete="name" minlength="2" maxlength="80" required />
+          <label for="registerUsername">User name</label>
+          <input id="registerUsername" class="search-input" type="text" autocomplete="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9._-]{3,32}" aria-describedby="usernameHint" required />
+          <small id="usernameHint" class="account-hint">3–32 letters, numbers, dots, underscores, or hyphens.</small>
           <label for="registerEmail">Email</label>
           <input id="registerEmail" class="search-input" type="email" autocomplete="email" required />
+          <label for="registerCountry">Country</label>
+          <input id="registerCountry" class="search-input" type="text" autocomplete="country-name" maxlength="100" required />
           <label for="registerPassword">Password (at least 8 characters)</label>
           <input id="registerPassword" class="search-input" type="password" autocomplete="new-password" minlength="8" required />
           <label for="registerPasswordConfirm">Confirm password</label>
           <input id="registerPasswordConfirm" class="search-input" type="password" autocomplete="new-password" minlength="8" required />
+          <label class="password-toggle"><input type="checkbox" data-password-targets="registerPassword,registerPasswordConfirm" /> Show password</label>
           <button class="btn btn-primary" type="submit">Create account</button>
         </form>
       </div>
+
+      <form id="passwordResetForm" class="account-form" hidden>
+        <label for="newPassword">New password</label>
+        <input id="newPassword" class="search-input" type="password" autocomplete="new-password" minlength="8" required />
+        <label for="newPasswordConfirm">Confirm new password</label>
+        <input id="newPasswordConfirm" class="search-input" type="password" autocomplete="new-password" minlength="8" required />
+        <label class="password-toggle"><input type="checkbox" data-password-targets="newPassword,newPasswordConfirm" /> Show password</label>
+        <button class="btn btn-primary" type="submit">Update password</button>
+      </form>
 
       <div id="signedInPanel" class="signed-in-panel" hidden>
         <p>Signed in as <strong id="accountEmail"></strong></p>
@@ -66,7 +81,7 @@
       </div>
 
       <div class="account-destinations">
-        <a href="./matches.html">Go to the football dashboard</a>
+        <a class="btn account-cancel" href="./matches.html">Cancel and return to dashboard</a>
         <a href="./SGX%20FOOTBALL%20AI/index.html">Open SGX Football AI</a>
       </div>
     </section>

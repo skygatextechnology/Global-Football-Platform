@@ -3,6 +3,7 @@ import { getSupabaseClient, isSupabaseConfigured } from "./supabase-client.js";
 const forms = document.getElementById("authForms");
 const loginForm = document.getElementById("loginForm");
 const registerForm = document.getElementById("registerForm");
+const passwordResetForm = document.getElementById("passwordResetForm");
 const signedInPanel = document.getElementById("signedInPanel");
 const statusElement = document.getElementById("accountStatus");
 const tabs = [...document.querySelectorAll("[data-auth-mode]")];
@@ -14,6 +15,15 @@ function showStatus(message, state = "") {
 
 function showMode(mode) {
   const isLogin = mode === "login";
+  document.querySelectorAll("[data-password-targets]").forEach(toggle => {
+    toggle.checked = false;
+    for (const id of toggle.dataset.passwordTargets.split(",")) {
+      document.getElementById(id).type = "password";
+    }
+  });
+  forms.hidden = false;
+  signedInPanel.hidden = true;
+  passwordResetForm.hidden = true;
   loginForm.hidden = !isLogin;
   registerForm.hidden = isLogin;
   for (const tab of tabs) {
@@ -28,10 +38,18 @@ function renderSession(user) {
   const isSignedIn = Boolean(user);
   forms.hidden = isSignedIn;
   signedInPanel.hidden = !isSignedIn;
+  passwordResetForm.hidden = true;
   if (isSignedIn) {
     document.getElementById("accountEmail").textContent = user.email || "Account";
     showStatus("You are signed in.", "success");
   }
+}
+
+function showPasswordReset() {
+  forms.hidden = true;
+  signedInPanel.hidden = true;
+  passwordResetForm.hidden = false;
+  showStatus("Choose a new password for your account.");
 }
 
 async function getClientOrReportError() {
@@ -43,6 +61,20 @@ async function getClientOrReportError() {
   return client;
 }
 
+async function invokeUsernameAuth(client, body) {
+  const { data, error } = await client.functions.invoke("login-with-username", { body });
+  if (error) {
+    let message = error.message || "Username authentication failed.";
+    if (error.context && typeof error.context.json === "function") {
+      const details = await error.context.json().catch(() => ({}));
+      message = details.error || message;
+    }
+    throw new Error(message);
+  }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
 async function handleLogin(event) {
   event.preventDefault();
   const submitButton = loginForm.querySelector('[type="submit"]');
@@ -51,11 +83,26 @@ async function handleLogin(event) {
 
   try {
     const client = await getClientOrReportError();
-    const { error } = await client.auth.signInWithPassword({
-      email: document.getElementById("loginEmail").value.trim(),
-      password: document.getElementById("loginPassword").value
-    });
-    if (error) throw error;
+    const identifier = document.getElementById("loginIdentifier").value.trim();
+    const password = document.getElementById("loginPassword").value;
+    if (identifier.includes("@")) {
+      const { error } = await client.auth.signInWithPassword({ email: identifier, password });
+      if (error) throw error;
+    } else {
+      const session = await invokeUsernameAuth(client, {
+        action: "login",
+        username: identifier,
+        password
+      });
+      if (!session?.access_token || !session?.refresh_token) {
+        throw new Error("Username sign-in did not return a valid session.");
+      }
+      const { error } = await client.auth.setSession({
+        access_token: session.access_token,
+        refresh_token: session.refresh_token
+      });
+      if (error) throw error;
+    }
     showStatus("Signed in successfully.", "success");
   } catch (error) {
     showStatus(error.message || "Sign-in failed.", "error");
@@ -79,11 +126,16 @@ async function handleRegistration(event) {
 
   try {
     const client = await getClientOrReportError();
+    const username = document.getElementById("registerUsername").value.trim().toLowerCase();
     const { data, error } = await client.auth.signUp({
       email: document.getElementById("registerEmail").value.trim(),
       password,
       options: {
-        data: { display_name: document.getElementById("registerName").value.trim() },
+        data: {
+          username,
+          display_name: username,
+          country: document.getElementById("registerCountry").value.trim()
+        },
         emailRedirectTo: new URL("./account.html", window.location.href).href
       }
     });
@@ -99,6 +151,62 @@ async function handleRegistration(event) {
     showStatus(error.message || "Account registration failed.", "error");
   } finally {
     submitButton.disabled = false;
+  }
+}
+
+async function handleForgotPassword() {
+  const identifier = document.getElementById("loginIdentifier").value.trim();
+  if (!identifier) {
+    showStatus("Enter your email or username first.", "error");
+    return;
+  }
+
+  const button = document.getElementById("forgotPasswordButton");
+  button.disabled = true;
+  showStatus("Requesting password reset...");
+  try {
+    const client = await getClientOrReportError();
+    const redirectTo = new URL("./account.html", window.location.href).href;
+    if (identifier.includes("@")) {
+      const { error } = await client.auth.resetPasswordForEmail(identifier, { redirectTo });
+      if (error) throw error;
+    } else {
+      await invokeUsernameAuth(client, {
+        action: "reset_password",
+        username: identifier,
+        redirectTo
+      });
+    }
+    showStatus("If an account matches, password reset instructions will be emailed.", "success");
+  } catch (error) {
+    showStatus(error.message || "Unable to request a password reset.", "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function handlePasswordReset(event) {
+  event.preventDefault();
+  const password = document.getElementById("newPassword").value;
+  const passwordConfirm = document.getElementById("newPasswordConfirm").value;
+  if (password !== passwordConfirm) {
+    showStatus("The passwords do not match.", "error");
+    return;
+  }
+
+  const button = passwordResetForm.querySelector('[type="submit"]');
+  button.disabled = true;
+  showStatus("Updating your password...");
+  try {
+    const client = await getClientOrReportError();
+    const { data, error } = await client.auth.updateUser({ password });
+    if (error) throw error;
+    renderSession(data.user);
+    showStatus("Password updated successfully.", "success");
+  } catch (error) {
+    showStatus(error.message || "Unable to update your password.", "error");
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -124,7 +232,16 @@ for (const tab of tabs) {
 }
 loginForm.addEventListener("submit", handleLogin);
 registerForm.addEventListener("submit", handleRegistration);
+passwordResetForm.addEventListener("submit", handlePasswordReset);
 document.getElementById("signOutButton").addEventListener("click", handleSignOut);
+document.getElementById("forgotPasswordButton").addEventListener("click", handleForgotPassword);
+document.querySelectorAll("[data-password-targets]").forEach(toggle => {
+  toggle.addEventListener("change", () => {
+    for (const id of toggle.dataset.passwordTargets.split(",")) {
+      document.getElementById(id).type = toggle.checked ? "text" : "password";
+    }
+  });
+});
 
 async function initializeAccount() {
   if (!isSupabaseConfigured()) {
@@ -134,10 +251,18 @@ async function initializeAccount() {
 
   try {
     const client = await getClientOrReportError();
+    let passwordRecovery = false;
+    client.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        passwordRecovery = true;
+        showPasswordReset();
+        return;
+      }
+      renderSession(session?.user || null);
+    });
     const { data, error } = await client.auth.getSession();
     if (error) throw error;
-    renderSession(data.session?.user || null);
-    client.auth.onAuthStateChange((_event, session) => renderSession(session?.user || null));
+    if (!passwordRecovery) renderSession(data.session?.user || null);
   } catch (error) {
     showStatus(error.message || "Unable to load your account.", "error");
   }

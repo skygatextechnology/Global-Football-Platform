@@ -30,11 +30,19 @@ test("public headers link to the landing page and matches dashboard", async () =
 test("the public account page provides Supabase sign-in and registration", async () => {
   const html = await readFile(new URL("../account.html", import.meta.url), "utf8");
   const script = await readFile(new URL("../assets/js/account.js", import.meta.url), "utf8");
-  assert.match(html, /id="loginForm"/);
+  assert.match(html, /id="loginIdentifier"/);
+  assert.match(html, /Username or email/);
   assert.match(html, /id="registerForm"/);
+  assert.match(html, /id="registerUsername"/);
+  assert.match(html, /id="registerCountry"/);
   assert.match(html, /id="registerPasswordConfirm"/);
+  assert.match(html, /data-password-targets="loginPassword"/);
+  assert.match(html, /Forgot password\?/);
+  assert.match(html, /Cancel and return to dashboard/);
   assert.match(script, /auth\.signInWithPassword/);
   assert.match(script, /auth\.signUp/);
+  assert.match(script, /login-with-username/);
+  assert.match(script, /resetPasswordForEmail/);
   assert.match(script, /getSupabaseClient/);
 });
 
