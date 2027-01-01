@@ -22,6 +22,10 @@ window.SGXChat = (function () {
     try {
       const client = window.SGXSupabase.getClient();
       if (!client) throw new Error("Supabase is not configured for AI Chat.");
+      const session = await window.SGXSupabase.getSession();
+      if (!session) {
+        throw new Error("Sign in on the Global Football Platform first, then reopen SGX Football AI.");
+      }
       const { data, error } = await client.functions.invoke("sgx-chat", {
         body: { message: prompt, language }
       });

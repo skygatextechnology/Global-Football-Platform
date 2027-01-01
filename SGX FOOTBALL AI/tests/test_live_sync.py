@@ -1,6 +1,7 @@
 import asyncio
+from copy import deepcopy
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -12,7 +13,7 @@ from backend.app.tasks import live_sync
 
 @pytest.fixture(autouse=True)
 def restore_sync_state():
-    original = dict(live_sync.sync_state)
+    original = deepcopy(live_sync.sync_state)
     yield
     live_sync.sync_state.clear()
     live_sync.sync_state.update(original)
@@ -35,17 +36,22 @@ def _fixture():
 
 def test_sync_normalizes_live_matches_and_generates_openai_update(monkeypatch):
     monkeypatch.setattr(live_sync, "fetch_external_live_matches", AsyncMock(return_value=[_fixture()]))
-    monkeypatch.setattr(live_sync, "upsert_match_if_changed", lambda *_args: True)
+    persist_updates = Mock(return_value=1)
+    monkeypatch.setattr(live_sync, "upsert_live_match_updates", persist_updates)
     monkeypatch.setattr(live_sync, "log_sync_event", lambda *_args: None)
     monkeypatch.setattr(live_sync.settings, "FOOTBALL_API_BASE_URL", "https://football.example")
     monkeypatch.setattr(live_sync.settings, "FOOTBALL_API_KEY", "test-key")
     monkeypatch.setattr(live_sync.settings, "OPENAI_API_KEY", "test-key")
-    generate_update = AsyncMock(return_value="North City leads South United 2–1.")
+    generate_update = AsyncMock(return_value={"77": "North City leads South United 2-1."})
     monkeypatch.setattr(live_sync.asyncio, "to_thread", generate_update)
 
     asyncio.run(live_sync.run_single_sync())
 
-    assert live_sync.sync_state["live_matches"] == [{
+    live_match = live_sync.sync_state["live_matches"][0]
+    assert {key: live_match[key] for key in (
+        "match_id", "home_team", "away_team", "home_score", "away_score",
+        "status", "minute", "league",
+    )} == {
         "match_id": "77",
         "home_team": "North City",
         "away_team": "South United",
@@ -54,15 +60,20 @@ def test_sync_normalizes_live_matches_and_generates_openai_update(monkeypatch):
         "status": "2H",
         "minute": 62,
         "league": "Premier League",
-    }]
+    }
+    assert live_match["ai_summary"] == "North City leads South United 2-1."
+    assert live_match["ai_generated_at"]
+    assert live_match["provider_updated_at"]
     assert live_sync.sync_state["ai_update"]["status"] == "ready"
-    assert live_sync.sync_state["ai_update"]["analysis"] == "North City leads South United 2–1."
+    assert "North City leads South United 2-1." in live_sync.sync_state["ai_update"]["analysis"]
+    assert live_sync.sync_state["database_update"]["ai_saved"] == 1
+    assert persist_updates.call_count == 2
     generate_update.assert_awaited_once()
 
 
 def test_sync_skips_openai_when_no_live_fixtures_exist(monkeypatch):
     monkeypatch.setattr(live_sync, "fetch_external_live_matches", AsyncMock(return_value=[]))
-    monkeypatch.setattr(live_sync, "upsert_match_if_changed", lambda *_args: False)
+    monkeypatch.setattr(live_sync, "upsert_live_match_updates", Mock(return_value=0))
     monkeypatch.setattr(live_sync, "get_live_matches_from_db", lambda: [])
     monkeypatch.setattr(live_sync, "log_sync_event", lambda *_args: None)
     monkeypatch.setattr(live_sync.settings, "FOOTBALL_API_BASE_URL", "")
@@ -72,13 +83,13 @@ def test_sync_skips_openai_when_no_live_fixtures_exist(monkeypatch):
 
     asyncio.run(live_sync.run_single_sync())
 
-    assert live_sync.sync_state["ai_update"]["status"] == "no_live_matches"
+    assert live_sync.sync_state["ai_update"]["status"] == "provider_unconfigured"
     generate_update.assert_not_awaited()
 
 
 def test_sync_reports_missing_openai_key_for_active_matches(monkeypatch):
     monkeypatch.setattr(live_sync, "fetch_external_live_matches", AsyncMock(return_value=[_fixture()]))
-    monkeypatch.setattr(live_sync, "upsert_match_if_changed", lambda *_args: False)
+    monkeypatch.setattr(live_sync, "upsert_live_match_updates", Mock(return_value=1))
     monkeypatch.setattr(live_sync, "log_sync_event", lambda *_args: None)
     monkeypatch.setattr(live_sync.settings, "FOOTBALL_API_BASE_URL", "https://football.example")
     monkeypatch.setattr(live_sync.settings, "FOOTBALL_API_KEY", "test-key")
@@ -98,10 +109,13 @@ def test_live_matches_endpoint_includes_the_latest_ai_update(monkeypatch):
     update = {"status": "ready", "analysis": "Latest briefing"}
     monkeypatch.setitem(live_sync.sync_state, "live_matches", [match])
     monkeypatch.setitem(live_sync.sync_state, "ai_update", update)
+    database_update = {"status": "saved"}
+    monkeypatch.setitem(live_sync.sync_state, "database_update", database_update)
 
     response = asyncio.run(list_live_matches())
 
     assert response["matches"] == [match]
+    assert response["database_update"] == database_update
     assert response["ai_update"] == update
 
 
@@ -110,45 +124,60 @@ def test_openai_live_briefing_receives_timestamped_match_data(monkeypatch):
 
     def fake_reply(message, language, context):
         observed.update(message=message, language=language, context=context)
-        return "Live briefing"
+        return '{"updates":[{"match_id":"77","summary":"North City leads South United 2-1."}]}'
 
     monkeypatch.setattr(openai_service, "generate_football_reply", fake_reply)
-    match = {"home_team": "North City", "away_team": "South United", "home_score": 2, "away_score": 1}
+    match = {
+        "match_id": "77",
+        "home_team": "North City",
+        "away_team": "South United",
+        "home_score": 2,
+        "away_score": 1,
+    }
 
     reply = openai_service.generate_live_match_update([match])
 
-    assert reply == "Live briefing"
+    assert reply == {"77": "North City leads South United 2-1."}
     assert observed["language"] == "en"
-    assert "exact score" in observed["message"]
+    assert "do not change or" in observed["message"]
     assert '"checked_at"' in observed["context"]
     assert '"North City"' in observed["context"]
 
 
-def test_supabase_live_matches_include_joined_teams_and_current_scores(monkeypatch):
+def test_supabase_live_matches_include_recent_provider_and_ai_data(monkeypatch):
     class Query:
         def select(self, fields):
             self.fields = fields
             return self
 
-        def in_(self, column, values):
+        def gte(self, column, value):
             self.column = column
-            self.values = values
+            self.value = value
+            return self
+
+        def order(self, column, desc=False):
+            self.order_by = column
+            self.desc = desc
             return self
 
         def execute(self):
             return SimpleNamespace(data=[{
-                "id": "match-1",
+                "provider_match_id": "match-1",
+                "home_team": "North City",
+                "away_team": "South United",
+                "league": "Premier League",
+                "home_score": 2,
+                "away_score": 1,
                 "status": "second_half",
-                "elapsed_minutes": 62,
-                "home_team": {"name_en": "North City"},
-                "away_team": {"name_en": "South United"},
-                "competitions": {"name_en": "Premier League"},
-                "match_scores": {"home_current_score": 2, "away_current_score": 1},
+                "minute": 62,
+                "ai_summary": "North City leads 2-1.",
+                "ai_generated_at": "2027-01-01T10:00:00+00:00",
+                "provider_updated_at": "2027-01-01T10:00:00+00:00",
             }])
 
     class Client:
         def table(self, name):
-            assert name == "matches"
+            assert name == "ai_live_match_updates"
             return Query()
 
     monkeypatch.setattr(supabase_service, "get_supabase", lambda: Client())
@@ -164,4 +193,61 @@ def test_supabase_live_matches_include_joined_teams_and_current_scores(monkeypat
         "status": "second_half",
         "minute": 62,
         "league": "Premier League",
+        "ai_summary": "North City leads 2-1.",
+        "ai_generated_at": "2027-01-01T10:00:00+00:00",
+        "provider_updated_at": "2027-01-01T10:00:00+00:00",
     }]
+
+
+def test_upsert_live_matches_uses_provider_id_and_persists_ai_fields(monkeypatch):
+    observed = {}
+
+    class Query:
+        def upsert(self, rows, on_conflict):
+            observed["rows"] = rows
+            observed["on_conflict"] = on_conflict
+            return self
+
+        def execute(self):
+            return SimpleNamespace(data=[])
+
+    class Client:
+        def table(self, name):
+            assert name == "ai_live_match_updates"
+            return Query()
+
+    monkeypatch.setattr(supabase_service, "get_supabase", lambda: Client())
+
+    saved = supabase_service.upsert_live_match_updates([{
+        "match_id": "77",
+        "home_team": "North City",
+        "away_team": "South United",
+        "league": "Premier League",
+        "home_score": 2,
+        "away_score": 1,
+        "status": "2H",
+        "minute": 62,
+        "ai_summary": "North City leads South United 2-1.",
+        "ai_generated_at": "2027-01-01T10:00:00+00:00",
+        "provider_updated_at": "2027-01-01T10:00:00+00:00",
+    }])
+
+    assert saved == 1
+    assert observed["on_conflict"] == "provider_match_id"
+    assert observed["rows"][0]["provider_match_id"] == "77"
+    assert observed["rows"][0]["status"] == "2H"
+    assert observed["rows"][0]["ai_summary"] == "North City leads South United 2-1."
+
+
+def test_openai_live_update_rejects_missing_match_summaries(monkeypatch):
+    monkeypatch.setattr(
+        openai_service,
+        "generate_football_reply",
+        lambda *_args, **_kwargs: '{"updates":[]}',
+    )
+    with pytest.raises(ValueError, match="every live match"):
+        openai_service.generate_live_match_update([{
+            "match_id": "77",
+            "home_team": "North City",
+            "away_team": "South United",
+        }])

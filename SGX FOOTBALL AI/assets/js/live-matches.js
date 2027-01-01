@@ -29,6 +29,12 @@ window.SGXLive = (function () {
       status.className = "sgx-muted";
       status.textContent = `${match.status} • ${match.minute || ""}`;
       card.append(title, score, status);
+      if (match.ai_summary) {
+        const summary = document.createElement("p");
+        summary.className = "sgx-muted";
+        summary.textContent = match.ai_summary;
+        card.appendChild(summary);
+      }
       return card;
     });
     container.replaceChildren(...cards);

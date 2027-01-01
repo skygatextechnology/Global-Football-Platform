@@ -15,5 +15,6 @@ async def list_live_matches():
         "interval_seconds": sync_state["interval_seconds"],
         "count": len(matches),
         "matches": matches,
+        "database_update": sync_state["database_update"],
         "ai_update": sync_state["ai_update"],
     }

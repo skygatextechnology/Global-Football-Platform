@@ -4,7 +4,11 @@ from datetime import datetime, timezone
 from ..config import settings
 from ..services.football_api_service import fetch_external_live_matches
 from ..services.openai_service import generate_live_match_update
-from ..services.supabase_service import get_live_matches_from_db, log_sync_event, upsert_match_if_changed
+from ..services.supabase_service import (
+    get_live_matches_from_db,
+    log_sync_event,
+    upsert_live_match_updates,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -15,6 +19,12 @@ sync_state = {
     "failed_jobs": 0,
     "total_updates": 0,
     "live_matches": None,
+    "database_update": {
+        "status": "waiting",
+        "match_count": 0,
+        "ai_saved": 0,
+        "error": None,
+    },
     "ai_update": {
         "status": "waiting",
         "analysis": None,
@@ -72,14 +82,47 @@ async def _update_live_ai(matches: list[dict]) -> None:
         return
 
     try:
-        analysis = await asyncio.to_thread(generate_live_match_update, matches)
+        summaries = await asyncio.to_thread(generate_live_match_update, matches)
+        generated_at = datetime.now(timezone.utc).isoformat()
+        for match in matches:
+            match_id = str(match["match_id"])
+            match["ai_summary"] = summaries[match_id]
+            match["ai_generated_at"] = generated_at
+
+        try:
+            upsert_live_match_updates(matches)
+        except Exception:
+            logger.exception("Could not save OpenAI live-match updates to Supabase")
+            sync_state["database_update"].update(
+                status="error",
+                error="OpenAI summaries could not be saved to Supabase.",
+            )
+            sync_state["ai_update"] = {
+                "status": "persist_error",
+                "analysis": None,
+                "generated_at": generated_at,
+                "match_count": len(matches),
+                "error": "OpenAI generated updates, but saving them to Supabase failed.",
+            }
+            return
+
+        analysis = "\n".join(
+            f"- {match['home_team']} vs {match['away_team']}: {match['ai_summary']}"
+            for match in matches
+        )
         sync_state["ai_update"] = {
             "status": "ready",
             "analysis": analysis,
-            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "generated_at": generated_at,
             "match_count": len(matches),
             "error": None,
         }
+        sync_state["database_update"].update(
+            status="saved",
+            match_count=len(matches),
+            ai_saved=len(matches),
+            error=None,
+        )
     except Exception:
         logger.exception("OpenAI live-match update failed")
         sync_state["ai_update"] = {
@@ -94,7 +137,6 @@ async def _update_live_ai(matches: list[dict]) -> None:
 async def run_single_sync() -> None:
     try:
         fixtures = await fetch_external_live_matches()
-        updated = 0
         live_matches = []
         for item in fixtures:
             fixture = item.get("fixture", {})
@@ -103,31 +145,70 @@ async def run_single_sync() -> None:
                 continue
             match = _normalize_fixture(item)
             live_matches.append(match)
-            changed = upsert_match_if_changed(
-                fixture_id,
-                {
-                    "home_score": match["home_score"],
-                    "away_score": match["away_score"],
-                    "status": match["status"],
-                    "minute": match["minute"],
-                },
-            )
-            if changed:
-                updated += 1
 
-        if settings.FOOTBALL_API_BASE_URL and settings.FOOTBALL_API_KEY:
+        provider_configured = bool(
+            settings.FOOTBALL_API_BASE_URL and settings.FOOTBALL_API_KEY
+        )
+        if provider_configured:
+            provider_updated_at = datetime.now(timezone.utc).isoformat()
+            for match in live_matches:
+                match["provider_updated_at"] = provider_updated_at
             sync_state["live_matches"] = live_matches
+            try:
+                stored_count = upsert_live_match_updates(live_matches)
+                sync_state["database_update"] = {
+                    "status": "saved",
+                    "match_count": stored_count,
+                    "ai_saved": 0,
+                    "error": None,
+                }
+            except Exception:
+                logger.exception("Could not save provider live-match data to Supabase")
+                sync_state["database_update"] = {
+                    "status": "error",
+                    "match_count": 0,
+                    "ai_saved": 0,
+                    "error": "Provider match data could not be saved to Supabase.",
+                }
         else:
             sync_state["live_matches"] = get_live_matches_from_db()
+            sync_state["database_update"] = {
+                "status": "provider_unconfigured",
+                "match_count": len(sync_state["live_matches"]),
+                "ai_saved": 0,
+                "error": "Live provider credentials are not configured.",
+            }
 
         sync_state["last_sync"] = datetime.now(timezone.utc).isoformat()
-        sync_state["last_status"] = "ok"
-        sync_state["total_updates"] += updated
-        log_sync_event("ok", updated, f"Checked {len(fixtures)} live fixtures; {updated} updated")
-        await _update_live_ai(sync_state["live_matches"])
+        sync_state["total_updates"] += sync_state["database_update"]["match_count"]
+        if provider_configured:
+            await _update_live_ai(sync_state["live_matches"])
+        else:
+            sync_state["ai_update"] = {
+                "status": "provider_unconfigured",
+                "analysis": None,
+                "generated_at": None,
+                "match_count": len(sync_state["live_matches"]),
+                "error": "OpenAI needs fresh provider match data before generating updates.",
+            }
+        sync_state["last_status"] = (
+            "ok" if sync_state["database_update"]["status"] == "saved" else "partial"
+        )
+        log_sync_event(
+            "ok" if sync_state["last_status"] == "ok" else "error",
+            sync_state["database_update"]["match_count"],
+            f"Checked {len(fixtures)} live fixtures; database status: "
+            f"{sync_state['database_update']['status']}",
+        )
     except Exception as exc:
         sync_state["last_status"] = "error"
         sync_state["failed_jobs"] += 1
+        sync_state["database_update"] = {
+            "status": "error",
+            "match_count": 0,
+            "ai_saved": 0,
+            "error": "Live provider data could not be saved to Supabase.",
+        }
         logger.exception("Live match sync failed")
         sync_state["ai_update"] = {
             "status": "error",

@@ -5,6 +5,8 @@ import { runInNewContext } from "node:vm";
 
 const configSource = await readFile(new URL("../SGX FOOTBALL AI/assets/js/config.js", import.meta.url), "utf8");
 const appSource = await readFile(new URL("../SGX FOOTBALL AI/assets/js/app.js", import.meta.url), "utf8");
+const connectorSource = await readFile(new URL("../SGX FOOTBALL AI/assets/js/supabase-connector.js", import.meta.url), "utf8");
+const mainSupabaseClientSource = await readFile(new URL("../assets/js/supabase-client.js", import.meta.url), "utf8");
 
 function loadConfig(hostname, backendUrl) {
   const window = {
@@ -30,6 +32,52 @@ test("SGX reports a clear configuration error when deployed without a backend UR
     () => loadConfig("platform.example").apiUrl("chat"),
     /SGX_BACKEND_URL is not configured/
   );
+});
+
+test("SGX restores the main site's Supabase session and displays the account name", async () => {
+  let options;
+  const accountLink = { textContent: "" };
+  const session = {
+    access_token: "test-access-token",
+    user: { email: "assad@example.com", user_metadata: { username: "assad" } }
+  };
+  const client = {
+    auth: {
+      onAuthStateChange(callback) {
+        this.callback = callback;
+      },
+      async getSession() {
+        return { data: { session }, error: null };
+      }
+    }
+  };
+  const window = {
+    SGX_CONFIG: {
+      SUPABASE_URL: "https://nwxqwsoquzwybtkuyhjz.supabase.co",
+      SUPABASE_ANON_KEY: "public-key"
+    },
+    supabase: {
+      createClient(_url, _key, authOptions) {
+        options = authOptions;
+        return client;
+      }
+    }
+  };
+  const document = {
+    getElementById(id) {
+      return id === "sgx-account-link" ? accountLink : null;
+    }
+  };
+  runInNewContext(connectorSource, { window, document, URL, console });
+
+  const connection = window.SGXSupabase.init();
+  assert.equal(connection.connected, true);
+  assert.equal(options.auth.storageKey, "sb-nwxqwsoquzwybtkuyhjz-auth-token");
+  assert.match(mainSupabaseClientSource, /storageKey:\s*`sb-\$\{projectRef\}-auth-token`/);
+  assert.equal(await window.SGXSupabase.getSession(), session);
+  assert.equal(accountLink.textContent, "Welcome, assad");
+  const headers = await window.SGXSupabase.getAuthHeaders();
+  assert.equal(headers.Authorization, "Bearer test-access-token");
 });
 
 test("SGX initializes backend status even when the navigation has no buttons", async () => {

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
 from typing import Any, Optional
 from supabase import Client, create_client
@@ -38,61 +38,80 @@ def get_live_matches_from_db() -> list[dict[str, Any]]:
     if not sb:
         return []
     try:
+        recent_after = (
+            datetime.now(timezone.utc)
+            - timedelta(seconds=settings.LIVE_SYNC_INTERVAL_SECONDS * 3)
+        ).isoformat()
         res = (
-            sb.table("matches")
+            sb.table("ai_live_match_updates")
             .select(
-                "id,status,elapsed_minutes,"
-                "home_team:teams!matches_home_team_id_fkey(name_en,short_name),"
-                "away_team:teams!matches_away_team_id_fkey(name_en,short_name),"
-                "competitions(name_en),"
-                "match_scores(home_current_score,away_current_score,home_fulltime,away_fulltime)"
+                "provider_match_id,home_team,away_team,league,home_score,away_score,"
+                "status,minute,ai_summary,ai_generated_at,provider_updated_at"
             )
-            .in_("status", [
-                "live", "first_half", "halftime", "second_half", "extra_time", "penalty_shootout",
-                "LIVE", "1H", "HT", "2H", "ET", "P",
-            ])
+            .gte("provider_updated_at", recent_after)
+            .order("provider_updated_at", desc=True)
             .execute()
         )
-        matches = []
-        for row in res.data or []:
-            scores = row.get("match_scores") or {}
-            home_team = row.get("home_team") or {}
-            away_team = row.get("away_team") or {}
-            competition = row.get("competitions") or {}
-            matches.append({
-                "match_id": str(row.get("id", "")),
-                "home_team": home_team.get("name_en") or home_team.get("short_name") or "Home",
-                "away_team": away_team.get("name_en") or away_team.get("short_name") or "Away",
-                "home_score": scores.get("home_current_score")
-                if scores.get("home_current_score") is not None
-                else scores.get("home_fulltime", 0),
-                "away_score": scores.get("away_current_score")
-                if scores.get("away_current_score") is not None
-                else scores.get("away_fulltime", 0),
+        return [
+            {
+                "match_id": str(row.get("provider_match_id", "")),
+                "home_team": row.get("home_team") or "Home",
+                "away_team": row.get("away_team") or "Away",
+                "home_score": row.get("home_score"),
+                "away_score": row.get("away_score"),
                 "status": row.get("status", "LIVE"),
-                "minute": row.get("elapsed_minutes"),
-                "league": competition.get("name_en") or "",
-            })
-        return matches
+                "minute": row.get("minute"),
+                "league": row.get("league") or "",
+                "ai_summary": row.get("ai_summary"),
+                "ai_generated_at": row.get("ai_generated_at"),
+                "provider_updated_at": row.get("provider_updated_at"),
+            }
+            for row in res.data or []
+        ]
     except Exception:
         logger.exception("Could not load live matches from Supabase")
         return []
 
 
-def upsert_match_if_changed(match_id: str, payload: dict[str, Any]) -> bool:
+def upsert_live_match_updates(matches: list[dict[str, Any]]) -> int:
+    if not matches:
+        return 0
     sb = get_supabase()
-    if not sb or not match_id:
-        return False
+    if not sb:
+        raise RuntimeError("Supabase is not configured for live-match persistence.")
+
+    now = datetime.now(timezone.utc).isoformat()
+    rows = []
+    for match in matches:
+        match_id = str(match.get("match_id", "")).strip()
+        if not match_id:
+            raise ValueError("A live match is missing its provider match ID.")
+        row = {
+            "provider_match_id": match_id,
+            "home_team": match["home_team"],
+            "away_team": match["away_team"],
+            "league": match.get("league") or "",
+            "home_score": match.get("home_score"),
+            "away_score": match.get("away_score"),
+            "status": match["status"],
+            "minute": match.get("minute"),
+            "provider_updated_at": match.get("provider_updated_at") or now,
+            "updated_at": now,
+        }
+        if match.get("ai_summary") is not None:
+            row["ai_summary"] = match["ai_summary"]
+            row["ai_generated_at"] = match.get("ai_generated_at")
+        rows.append(row)
+
     try:
-        existing = sb.table("matches").select("*").eq("id", match_id).limit(1).execute()
-        current = (existing.data or [None])[0]
-        if current and all(current.get(k) == v for k, v in payload.items()):
-            return False
-        payload_with_ts = {**payload, "updated_at": datetime.now(timezone.utc).isoformat()}
-        sb.table("matches").update(payload_with_ts).eq("id", match_id).execute()
-        return True
-    except Exception:
-        return False
+        sb.table("ai_live_match_updates").upsert(
+            rows,
+            on_conflict="provider_match_id",
+        ).execute()
+    except Exception as exc:
+        logger.exception("Could not save live-match updates to Supabase")
+        raise RuntimeError("Could not save live-match updates to Supabase.") from exc
+    return len(rows)
 
 
 def list_fan_rooms() -> list[dict[str, Any]]:

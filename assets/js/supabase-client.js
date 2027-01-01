@@ -11,6 +11,9 @@ export async function getSupabaseClient() {
   if (cachedClient) return cachedClient;
 
   const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
-  cachedClient = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseAnonKey);
+  const projectRef = new URL(APP_CONFIG.supabaseUrl).hostname.split(".")[0];
+  cachedClient = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseAnonKey, {
+    auth: { storageKey: `sb-${projectRef}-auth-token` }
+  });
   return cachedClient;
 }
