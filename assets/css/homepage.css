@@ -42,6 +42,24 @@
   transition: background 0.15s ease, color 0.15s ease;
 }
 
+.standings-select-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.standings-filter-select {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.standings-directory-note {
+  margin-bottom: 20px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
 .sidebar-item:hover,
 .sidebar-item.active {
   background: var(--accent-bg);

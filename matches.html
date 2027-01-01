@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="./assets/css/variables.css" />
   <link rel="stylesheet" href="./assets/css/global.css" />
   <link rel="stylesheet" href="./assets/css/header.css" />
-  <link rel="stylesheet" href="./assets/css/homepage.css" />
+  <link rel="stylesheet" href="./assets/css/homepage.css?v=worldwide-standings-v1" />
   <link rel="stylesheet" href="./assets/css/matches.css" />
   <link rel="stylesheet" href="./assets/css/team-images.css?v=dashboard-images-v1" />
   <link rel="stylesheet" href="./assets/css/responsive.css?v=mobile-v2" />
@@ -31,6 +31,7 @@
       <nav class="main-nav" aria-label="Main navigation">
         <a href="./index.html" class="nav-link" data-i18n="nav_home">Home</a>
         <a href="./matches.html" class="nav-link active" aria-current="page" data-i18n="nav_dashboard">Dashboard</a>
+        <a href="./my-teams.html" class="nav-link" data-i18n="nav_my_teams">My Teams</a>
         <a href="./countries.html" class="nav-link" data-i18n="nav_countries">Countries</a>
         <a href="./leagues.html" class="nav-link" data-i18n="nav_leagues">Leagues</a>
         <a href="./history.html" class="nav-link" data-i18n="nav_history">History</a>
@@ -72,14 +73,14 @@
         <h2 class="panel-title" data-i18n="sidebar_countries">Countries &amp; Confederations</h2>
         <p class="filter-scroll-hint" data-i18n="sidebar_scroll_hint">Swipe to see more filters</p>
         <ul class="sidebar-list" id="confederationFilters">
-          <li><button type="button" class="sidebar-item active" data-confederation="all" aria-pressed="true">🌐 All Countries</button></li>
-          <li><button type="button" class="sidebar-item" data-confederation="UEFA" aria-pressed="false">🌍 Europe (UEFA)</button></li>
-          <li><button type="button" class="sidebar-item" data-confederation="AFC" aria-pressed="false">🌏 Asia (AFC)</button></li>
-          <li><button type="button" class="sidebar-item" data-country="Australia" aria-pressed="false">🌏 Australia</button></li>
-          <li><button type="button" class="sidebar-item" data-confederation="CAF" aria-pressed="false">🌍 Africa (CAF)</button></li>
-          <li><button type="button" class="sidebar-item" data-confederation="CONMEBOL" aria-pressed="false">🌎 Americas (CONMEBOL)</button></li>
-          <li><button type="button" class="sidebar-item" data-confederation="CONCACAF" aria-pressed="false">🌎 North America (CONCACAF)</button></li>
-          <li><button type="button" class="sidebar-item" data-confederation="OFC" aria-pressed="false">🌏 Oceania (OFC)</button></li>
+          <li><button type="button" class="sidebar-item active" data-confederation="all" aria-pressed="true">🌐 <span data-i18n="sidebar_all_countries">All Countries</span></button></li>
+          <li><button type="button" class="sidebar-item" data-confederation="UEFA" aria-pressed="false">🌍 <span data-i18n="sidebar_europe">Europe</span> (UEFA)</button></li>
+          <li><button type="button" class="sidebar-item" data-confederation="AFC" aria-pressed="false">🌏 <span data-i18n="sidebar_asia">Asia</span> (AFC)</button></li>
+          <li><button type="button" class="sidebar-item" data-country="Australia" aria-pressed="false">🌏 <span data-i18n="sidebar_australia">Australia</span></button></li>
+          <li><button type="button" class="sidebar-item" data-confederation="CAF" aria-pressed="false">🌍 <span data-i18n="sidebar_africa">Africa</span> (CAF)</button></li>
+          <li><button type="button" class="sidebar-item" data-confederation="CONMEBOL" aria-pressed="false">🌎 <span data-i18n="sidebar_americas">Americas</span> (CONMEBOL)</button></li>
+          <li><button type="button" class="sidebar-item" data-confederation="CONCACAF" aria-pressed="false">🌎 <span data-i18n="sidebar_north_america">North America</span> (CONCACAF)</button></li>
+          <li><button type="button" class="sidebar-item" data-confederation="OFC" aria-pressed="false">🌏 <span data-i18n="sidebar_oceania">Oceania</span> (OFC)</button></li>
         </ul>
       </aside>
 
@@ -103,16 +104,18 @@
       </section>
 
       <aside class="panel" id="leagues">
-        <h2 class="panel-title" data-i18n="sidebar_featured">Featured Competitions</h2>
-        <ul class="sidebar-list" style="margin-bottom:20px;">
-          <li class="sidebar-item"><span>Premier League</span><span>ENG</span></li>
-          <li class="sidebar-item"><span>La Liga</span><span>ESP</span></li>
-          <li class="sidebar-item"><span>Bundesliga</span><span>GER</span></li>
-          <li class="sidebar-item"><span>UEFA Champions League</span><span>EUR</span></li>
-          <li class="sidebar-item"><span>FIFA World Cup</span><span>INT</span></li>
-        </ul>
+        <h2 class="panel-title" data-i18n="sidebar_countries_leagues">Countries &amp; Leagues</h2>
+        <label class="standings-select-label" for="standingsCountrySelect" data-i18n="standings_choose_country">Country</label>
+        <select id="standingsCountrySelect" class="control-select standings-filter-select">
+          <option value="England">England</option>
+        </select>
+        <label class="standings-select-label" for="standingsLeagueSelect" data-i18n="standings_choose_league">League</label>
+        <select id="standingsLeagueSelect" class="control-select standings-filter-select">
+          <option value="Premier League">Premier League</option>
+        </select>
+        <p id="standingsDirectoryNote" role="status" class="standings-directory-note" data-i18n="standings_directory_loading">Loading countries and leagues...</p>
 
-        <h3 class="panel-title" data-i18n="sidebar_standings">Premier League Standings</h3>
+        <h3 class="panel-title" id="standingsTitle" data-i18n="sidebar_standings">Standings</h3>
         <p id="standingsStatus" role="status" style="color:var(--text-secondary);font-size:0.8rem;margin-bottom:10px;">Loading standings...</p>
         <table id="standingsTable" class="standings-table" hidden>
           <thead>
@@ -142,6 +145,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./assets/js/app.js?v=highlightly-v1"></script>
+  <script type="module" src="./assets/js/app.js?v=persistent-provider-cache-v1"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-const ESPN_URL = "https://site.api.espn.com/apis/site/v2/sports/soccer";
+import { fetchProviderData } from "./provider-data-service.js?v=persistent-provider-cache-v1";
 
 const LEAGUES = [
   ["England", ["Premier League", "English Premier League"], "eng.1"],
@@ -106,16 +106,21 @@ export async function fetchMatchDetails(match) {
   if (!eventId) {
     const date = match.kickoffAt?.slice(0, 10) || match.matchDate;
     if (!date) return null;
-    const query = new URLSearchParams({ dates: date.replace(/-/g, ""), limit: "1000" });
-    const response = await fetch(`${ESPN_URL}/${league}/scoreboard?${query}`);
-    if (!response.ok) throw new Error(`Match lookup failed (HTTP ${response.status}).`);
-    const payload = await response.json();
+    const payload = await fetchProviderData({
+      provider: "espn",
+      resource: "scoreboard",
+      league,
+      date: date.replace(/-/g, "")
+    });
     if (!Array.isArray(payload.events)) throw new Error("Match lookup returned an invalid response.");
     eventId = findEspnEvent(payload.events, match)?.id;
   }
   if (!eventId) return null;
-  const query = new URLSearchParams({ event: eventId });
-  const response = await fetch(`${ESPN_URL}/${league}/summary?${query}`);
-  if (!response.ok) throw new Error(`Match details failed to load (HTTP ${response.status}).`);
-  return normalizeEspnDetails(await response.json());
+  const payload = await fetchProviderData({
+    provider: "espn",
+    resource: "summary",
+    league,
+    event: eventId
+  });
+  return normalizeEspnDetails(payload);
 }

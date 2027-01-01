@@ -5,7 +5,7 @@ import {
   fetchLiveMatches,
   isLiveStatus,
   subscribeToLiveMatchUpdates
-} from "./live-service.js?v=sportapi-v1";
+} from "./live-service.js?v=persistent-provider-cache-v1";
 import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=sportapi-v1";
 
 let liveMatches = [];

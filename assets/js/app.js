@@ -1,13 +1,15 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
-import { fetchMatches, fetchUpcomingMatches, getUpcomingWindow, isUpcomingMatch, mergeMatchSources } from "./match-service.js?v=sportscore-v1";
-import { subscribeToLiveMatchUpdates } from "./live-service.js?v=regional-results-window";
-import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=sportapi-v1";
+import { fetchMatches, fetchUpcomingMatches, getUpcomingWindow, isUpcomingMatch, mergeMatchSources } from "./match-service.js?v=persistent-provider-cache-v1";
+import { subscribeToLiveMatchUpdates } from "./live-service.js?v=persistent-provider-cache-v1";
+import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=featured-standings-panel-v1";
 import { getRouteParams, syncUrlParams } from "./router.js";
-import { fetchPremierLeagueStandings } from "./standings-service.js";
-import { getTeamImageUrl, loadTeamBadgeDirectory } from "./history-team-images.js?v=highlightly-v1";
-import { fetchSportScoreMatches } from "./sportscore-service.js?v=sportscore-v1";
+import { fetchStandingsForLeague } from "./standings-service.js?v=persistent-provider-cache-v1";
+import { fetchLeagueDirectory } from "./league-directory-service.js?v=world-league-directory-v1";
+import { advanceTeamImageFallback, buildMatchBadgeIndex, getTeamImageUrl, getTeamImageUrls, loadTeamBadgeDirectory } from "./history-team-images.js?v=provider-badges-v1";
+import { getLocalizedCountryName, getLocalizedTeamName } from "./team-name-localization.js?v=my-teams-v6";
+import { fetchSportScoreMatches } from "./sportscore-service.js?v=persistent-provider-cache-v1";
 import { fetchHighlightlyMatches } from "./highlightly-service.js?v=highlightly-v1";
 
 let allMatches = [];
@@ -23,7 +25,12 @@ let hasVerifiedMatches = false;
 let standingsTimer = null;
 let standingsResult = null;
 let standingsFailed = false;
-let standingsRefreshInProgress = false;
+let standingsDirectoryFailed = false;
+let standingsLeagues = [];
+let standingsDirectoryNote = "";
+let selectedStandingsCountry = "England";
+let selectedStandingsLeague = "Premier League";
+let standingsRequestId = 0;
 let badgeDirectory = null;
 let upcomingMatches = [];
 let upcomingLoading = false;
@@ -38,23 +45,22 @@ let highlightlyMatches = [];
 let highlightlyResult = null;
 let highlightlyRefreshInProgress = false;
 let highlightlyTimer = null;
+let matchBadgeIndex = new Map();
 const MATCH_PAGE_SIZE = 100;
 let visibleMatchLimit = MATCH_PAGE_SIZE;
 
 function renderTeamBadge(name, code, country, competition, logo) {
-  const url = getTeamImageUrl(badgeDirectory, { name, country, competition, logo });
-  const fallback = `<span class="team-badge" data-badge-fallback${url ? " hidden" : ""}>${escapeHtml(code)}</span>`;
-  return url
-    ? `<img class="team-image" src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" />${fallback}`
+  const urls = getTeamImageUrls(badgeDirectory, { name, country, competition, logo, badgeIndex: matchBadgeIndex });
+  const fallback = `<span class="team-badge" data-badge-fallback${urls.length ? " hidden" : ""}>${escapeHtml(code)}</span>`;
+  return urls.length
+    ? `<img class="team-image" src="${escapeHtml(urls[0])}" data-fallback-src="${escapeHtml(JSON.stringify(urls.slice(1)))}" alt="" loading="lazy" referrerpolicy="no-referrer" />${fallback}`
     : fallback;
 }
 
 function handleTeamImageError(event) {
   const image = event.target;
   if (!(image instanceof HTMLImageElement) || !image.classList.contains("team-image")) return;
-  image.hidden = true;
-  const fallback = image.nextElementSibling;
-  if (fallback?.hasAttribute("data-badge-fallback")) fallback.hidden = false;
+  advanceTeamImageFallback(image);
 }
 
 const COUNTRY_CONFEDERATIONS = {
@@ -247,11 +253,15 @@ function renderMatches() {
   const grouped = groupMatchesByCompetition(filtered.slice(0, visibleMatchLimit));
 
   container.innerHTML = Object.entries(grouped)
-    .map(
-      ([groupTitle, matches]) => `
+    .map(([groupTitle, matches]) => {
+      const separator = groupTitle.indexOf(" — ");
+      const localizedGroupTitle = separator === -1
+        ? groupTitle
+        : `${getLocalizedCountryName(groupTitle.slice(0, separator), lang)} — ${groupTitle.slice(separator + 3)}`;
+      return `
       <div class="league-group">
         <div class="league-header">
-          <span>${escapeHtml(groupTitle)}</span>
+          <span>${escapeHtml(localizedGroupTitle)}</span>
           <span style="color:var(--text-muted);font-weight:500;">${matches.length}</span>
         </div>
         ${matches
@@ -281,13 +291,13 @@ function renderMatches() {
               <span>${escapeHtml(matchDateTime)}</span>
             </div>
             <div class="team home">
-              <span>${escapeHtml(m.home)}</span>
+              <span>${escapeHtml(getLocalizedTeamName(m.home, lang))}</span>
               ${renderTeamBadge(m.home, m.homeCode, m.country, m.competition, m.homeLogo)}
             </div>
             <div class="match-score">${escapeHtml(scoreText)}</div>
             <div class="team away">
               ${renderTeamBadge(m.away, m.awayCode, m.country, m.competition, m.awayLogo)}
-              <span>${escapeHtml(m.away)}</span>
+              <span>${escapeHtml(getLocalizedTeamName(m.away, lang))}</span>
             </div>
             <div class="match-actions">
               <a class="btn" href="./pages/match/index.html?id=${encodeURIComponent(m.id)}${detailDate}">${t("btn_details", "Details")}</a>
@@ -296,7 +306,7 @@ function renderMatches() {
           })
           .join("")}
       </div>`
-    )
+    })
     .join("");
 
   if (filtered.length > visibleMatchLimit) {
@@ -319,6 +329,7 @@ async function refreshHighlightlyMatches() {
   try {
     const result = await fetchHighlightlyMatches();
     highlightlyMatches = result.matches;
+    matchBadgeIndex = buildMatchBadgeIndex([...sportScoreMatches, ...highlightlyMatches]);
     highlightlyResult = { ...result, available: true };
   } catch (error) {
     console.error("Unable to load Highlightly matches:", error);
@@ -337,6 +348,7 @@ async function refreshSportScoreMatches() {
   try {
     sportScoreResult = await fetchSportScoreMatches();
     sportScoreMatches = sportScoreResult.matches;
+    matchBadgeIndex = buildMatchBadgeIndex([...sportScoreMatches, ...highlightlyMatches]);
   } catch (error) {
     console.error("Unable to load SportScore matches:", error);
     sportScoreResult = { available: false, errors: 1, truncated: false };
@@ -391,31 +403,115 @@ async function refreshMatches() {
   }
 }
 
+function renderStandingsDirectory() {
+  const countrySelect = document.getElementById("standingsCountrySelect");
+  const leagueSelect = document.getElementById("standingsLeagueSelect");
+  const note = document.getElementById("standingsDirectoryNote");
+  if (!countrySelect || !leagueSelect) return;
+
+  if (!standingsLeagues.length) {
+    countrySelect.disabled = true;
+    leagueSelect.disabled = true;
+    return;
+  }
+
+  const lang = document.documentElement.getAttribute("lang") || "en";
+  const countries = [...new Set(standingsLeagues.map((league) => league.country))]
+    .sort((a, b) => a.localeCompare(b));
+  countrySelect.innerHTML = countries.map((country) =>
+    `<option value="${escapeHtml(country)}">${escapeHtml(getLocalizedCountryName(country, lang))}</option>`
+  ).join("");
+  if (!countries.includes(selectedStandingsCountry)) {
+    selectedStandingsCountry = countries.includes("England") ? "England" : countries[0];
+  }
+  countrySelect.value = selectedStandingsCountry;
+  countrySelect.disabled = false;
+
+  const leagues = standingsLeagues.filter((league) => league.country === selectedStandingsCountry);
+  leagueSelect.innerHTML = leagues.map((league) =>
+    `<option value="${escapeHtml(league.name)}">${escapeHtml(league.name)}</option>`
+  ).join("");
+  if (!leagues.some((league) => league.name === selectedStandingsLeague)) {
+    selectedStandingsLeague = leagues[0]?.name || "";
+  }
+  leagueSelect.value = selectedStandingsLeague;
+  leagueSelect.disabled = leagues.length === 0;
+
+  if (note && standingsDirectoryNote) note.textContent = standingsDirectoryNote;
+}
+
+async function loadStandingsDirectory() {
+  try {
+    const directory = await fetchLeagueDirectory();
+    standingsLeagues = directory.leagues;
+    standingsDirectoryNote = directory.note;
+    standingsDirectoryFailed = false;
+    const previousSelection = `${selectedStandingsCountry}\u0000${selectedStandingsLeague}`;
+    renderStandingsDirectory();
+    const currentSelection = `${selectedStandingsCountry}\u0000${selectedStandingsLeague}`;
+    if (previousSelection !== currentSelection) {
+      standingsResult = null;
+      standingsFailed = false;
+      renderStandings();
+      refreshStandings();
+    } else {
+      renderStandings();
+    }
+  } catch (error) {
+    standingsDirectoryFailed = true;
+    console.error("Unable to load worldwide league directory:", error);
+    const countrySelect = document.getElementById("standingsCountrySelect");
+    const leagueSelect = document.getElementById("standingsLeagueSelect");
+    const note = document.getElementById("standingsDirectoryNote");
+    if (countrySelect) countrySelect.disabled = true;
+    if (leagueSelect) leagueSelect.disabled = true;
+    if (note) note.textContent = t(
+      "standings_directory_unavailable",
+      "Countries and leagues are unavailable. Please try again later."
+    );
+    renderStandings();
+  }
+}
+
 function renderStandings() {
   const status = document.getElementById("standingsStatus");
   const table = document.getElementById("standingsTable");
   const body = document.getElementById("standingsRows");
-  if (!status || !table || !body) return;
+  const title = document.getElementById("standingsTitle");
+  if (!status || !table || !body || !title) return;
 
+  const titleTemplate = t("standings_title_template", "{league} Standings");
+  title.textContent = titleTemplate.replace("{league}", selectedStandingsLeague || t("sidebar_standings", "Standings"));
   const rows = standingsResult?.data || [];
+  const lang = document.documentElement.getAttribute("lang") || "en";
   table.hidden = rows.length === 0;
   body.innerHTML = rows.map((row) => {
-    const url = getTeamImageUrl(badgeDirectory, { name: row.team, country: "England", competition: "Premier League" });
+    const url = getTeamImageUrl(badgeDirectory, {
+      name: row.team,
+      country: standingsResult?.country || "",
+      competition: standingsResult?.competition || ""
+    });
     return `
       <tr>
         <td>${row.position}</td>
-        <td><span class="standings-team">${url ? `<img class="team-image" src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ""}<span>${escapeHtml(row.team)}</span></span></td>
+        <td><span class="standings-team">${url ? `<img class="team-image" src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ""}<span>${escapeHtml(getLocalizedTeamName(row.team, lang))}</span></span></td>
         <td>${row.played}</td>
         <td>${row.points}</td>
       </tr>`;
   }).join("");
 
   if (!rows.length) {
-    status.textContent = standingsFailed
-      ? t("standings_unavailable", "Standings are unavailable. Please try again later.")
-      : standingsResult
-        ? t("standings_empty", "No standings are available for this season.")
-        : t("standings_loading", "Loading standings...");
+    status.textContent = standingsDirectoryFailed
+      ? t("standings_directory_unavailable", "Countries and leagues are unavailable. Please try again later.")
+      : !selectedStandingsLeague
+        ? t("standings_no_leagues", "No leagues are available for this country.")
+        : standingsResult?.available === false
+          ? t("standings_competition_unavailable", "Standings are unavailable for this competition.")
+          : standingsFailed
+            ? t("standings_unavailable", "Standings are unavailable. Please try again later.")
+            : standingsResult
+              ? t("standings_empty", "No standings are available for this season.")
+              : t("standings_loading", "Loading standings...");
   } else {
     const season = standingsResult.season;
     const time = new Date(standingsResult.retrievedAt).toISOString().slice(11, 16);
@@ -424,18 +520,27 @@ function renderStandings() {
 }
 
 async function refreshStandings() {
-  if (standingsRefreshInProgress) return;
-  standingsRefreshInProgress = true;
+  const requestId = ++standingsRequestId;
+  const country = selectedStandingsCountry;
+  const competition = selectedStandingsLeague;
+  if (!country || !competition) {
+    standingsResult = null;
+    standingsFailed = false;
+    renderStandings();
+    return;
+  }
   try {
-    standingsResult = await fetchPremierLeagueStandings();
+    const result = await fetchStandingsForLeague(country, competition);
+    if (requestId !== standingsRequestId) return;
+    standingsResult = result;
     standingsFailed = false;
   } catch (error) {
+    if (requestId !== standingsRequestId) return;
     standingsFailed = true;
-    console.error("Unable to load standings:", error);
+    console.error(`Unable to load ${competition} standings:`, error);
   } finally {
-    standingsRefreshInProgress = false;
+    if (requestId === standingsRequestId) renderStandings();
   }
-  renderStandings();
 }
 
 async function bootstrap() {
@@ -466,18 +571,21 @@ async function bootstrap() {
   const initialLang = getSavedLanguage(APP_CONFIG.defaultLanguage);
   if (langSelect) langSelect.value = initialLang;
 
-  await loadLanguage(initialLang, { version: "highlightly-v1" });
+  await loadLanguage(initialLang, { version: "worldwide-standings-v1" });
   renderCurrentDate();
+  renderStandingsDirectory();
   renderStandings();
   refreshStandings();
+  loadStandingsDirectory();
   standingsTimer = setInterval(refreshStandings, 60 * 1000);
 
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
 
   langSelect?.addEventListener("change", async (e) => {
-    await loadLanguage(e.target.value, { version: "highlightly-v1" });
+    await loadLanguage(e.target.value, { version: "worldwide-standings-v1" });
     renderCurrentDate();
     renderMatches();
+    renderStandingsDirectory();
     renderStandings();
     renderSourceBanner();
     renderUpcomingNotice();
@@ -514,6 +622,26 @@ async function bootstrap() {
       visibleMatchLimit = MATCH_PAGE_SIZE;
       renderMatches();
     });
+  });
+
+  const standingsCountrySelect = document.getElementById("standingsCountrySelect");
+  standingsCountrySelect?.addEventListener("change", () => {
+    selectedStandingsCountry = standingsCountrySelect.value;
+    selectedStandingsLeague = "";
+    renderStandingsDirectory();
+    standingsResult = null;
+    standingsFailed = false;
+    renderStandings();
+    refreshStandings();
+  });
+
+  const standingsLeagueSelect = document.getElementById("standingsLeagueSelect");
+  standingsLeagueSelect?.addEventListener("change", () => {
+    selectedStandingsLeague = standingsLeagueSelect.value;
+    standingsResult = null;
+    standingsFailed = false;
+    renderStandings();
+    refreshStandings();
   });
 
   searchInput?.addEventListener("input", (e) => {

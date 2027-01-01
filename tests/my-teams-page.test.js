@@ -1,0 +1,159 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+test("searches, saves, displays and removes a favorite team", async () => {
+  const originals = {
+    document: globalThis.document,
+    localStorage: globalThis.localStorage,
+    fetch: globalThis.fetch,
+    setInterval: globalThis.setInterval
+  };
+  const values = new Map();
+  const elements = new Map();
+  const element = (id) => {
+    if (!elements.has(id)) elements.set(id, {
+      value: "", innerHTML: "", textContent: "", hidden: false, disabled: false, listeners: {},
+      addEventListener(type, handler) { this.listeners[type] = handler; },
+      querySelector: () => null
+    });
+    return elements.get(id);
+  };
+  const attributes = new Map();
+  globalThis.document = {
+    documentElement: {
+      lang: "en",
+      setAttribute(name, value) { attributes.set(name, value); if (name === "lang") this.lang = value; },
+      getAttribute(name) { return attributes.get(name); }
+    },
+    getElementById: element,
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+    hidden: false
+  };
+  globalThis.localStorage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value)
+  };
+  globalThis.setInterval = () => 1;
+  const now = Date.now();
+  const match = (id, offset, status) => ({
+    id, home: "Arsenal", away: "Sample opponent", home_slug: "arsenal",
+    away_slug: "sample-opponent", home_score: "1", away_score: "0", status,
+    time: new Date(now + offset).toISOString(), country: "England", competition: "English Premier League"
+  });
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.startsWith("./assets/locales/")) return { ok: true, json: async () => ({}) };
+    if (url.includes("team-directory.json")) return { ok: true, json: async () => ({ countries: {
+      England: [
+        { names: ["Arsenal"], logo: "" },
+        { names: ["Manchester City"], logo: "" }
+      ],
+      Spain: [{ names: ["Barcelona"], logo: "" }],
+      Egypt: [{ names: ["Al Ahly SC"], logo: "" }]
+    } }) };
+    const requestUrl = new URL(url, "https://global-football.test");
+    if (requestUrl.pathname === "/functions/v1/provider-data-feed" &&
+        requestUrl.searchParams.get("provider") === "sportscore" &&
+        requestUrl.searchParams.get("resource") === "search") return { ok: true, json: async () => {
+      const name = requestUrl.searchParams.get("q");
+      if (name === "Al Ahly SC") return { teams: [
+        { name: "Al-Ahly", slug: "al-ahly", country: null, logo: "" },
+        { name: "Al Ahly FC", slug: "al-ahly-fc", country: null, logo: "" }
+      ] };
+      return { teams: [{
+        name, slug: name.toLowerCase().replace(/\s+/g, "-"),
+        country: name === "Barcelona" ? "" : "England", logo: ""
+      }] };
+    } };
+    if (requestUrl.pathname === "/functions/v1/provider-data-feed" &&
+        requestUrl.searchParams.get("provider") === "sportscore" &&
+        requestUrl.searchParams.get("resource") === "team") return { ok: true, json: async () => ({
+      team: {
+        name: ({
+          arsenal: "Arsenal",
+          "manchester-city": "Manchester City",
+          barcelona: "Barcelona",
+          "al-ahly": "Al-Ahly",
+          "al-ahly-fc": "Al Ahly FC"
+        })[new URL(url).searchParams.get("slug")],
+        slug: requestUrl.searchParams.get("slug"),
+        country: requestUrl.searchParams.get("slug") === "al-ahly" ? "Jordan" :
+          requestUrl.searchParams.get("slug") === "barcelona" ? "England" :
+            requestUrl.searchParams.get("slug") === "al-ahly-fc" ? "Egypt" : "England"
+      },
+      matches: [match("past1", -86400000, "finished"), match("future1", 86400000, "upcoming")],
+      squad: [{ name: "Example Player", position: "Forward" }]
+    }) };
+    if (requestUrl.pathname === "/functions/v1/provider-data-feed" &&
+        requestUrl.searchParams.get("provider") === "openligadb") return { ok: true, json: async () =>
+      [{ teamName: "Arsenal", matches: 10, points: 20 }] };
+    throw new Error(`Unexpected request: ${url}`);
+  };
+  try {
+    await import("../assets/js/my-teams-page.js");
+    for (let attempt = 0; attempt < 50 && !element("teamSearchForm").listeners.submit; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.match(element("teamCountry").innerHTML, /England/);
+    element("teamCountry").value = "Spain";
+    element("teamCountry").listeners.change();
+    element("teamClub").value = "Barcelona";
+    await element("teamSearchForm").listeners.submit({ preventDefault() {} });
+    assert.match(element("searchStatus").textContent, /does not match the chosen country/);
+    assert.deepEqual(JSON.parse(values.get("gfp_favorite_teams") || "[]"), []);
+    element("teamCountry").value = "England";
+    element("teamCountry").listeners.change();
+    assert.match(element("teamClub").innerHTML, /Arsenal/);
+    assert.match(element("teamClub").innerHTML, /Manchester City/);
+    element("teamClub").value = "Arsenal";
+    await element("teamSearchForm").listeners.submit({ preventDefault() {} });
+    for (let attempt = 0; attempt < 100 && !element("teamContent").innerHTML.includes("Example Player"); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(JSON.parse(values.get("gfp_favorite_teams"))[0].slug, "arsenal");
+    assert.equal(JSON.parse(values.get("gfp_favorite_teams"))[0].country, "England");
+    assert.match(element("teamContent").innerHTML, /Sample opponent/);
+    assert.match(element("teamContent").innerHTML, /Example Player/);
+    assert.match(element("teamContent").innerHTML, /Premier League standing/);
+    element("teamClub").value = "Manchester City";
+    await element("teamSearchForm").listeners.submit({ preventDefault() {} });
+    for (let attempt = 0; attempt < 100 && !element("teamContent").innerHTML.includes("Manchester City"); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.deepEqual(JSON.parse(values.get("gfp_favorite_teams")).map((team) => team.slug), ["arsenal", "manchester-city"]);
+    assert.match(element("favoriteTeams").innerHTML, /Arsenal/);
+    assert.match(element("favoriteTeams").innerHTML, /Manchester City/);
+    element("teamCountry").value = "Egypt";
+    element("teamCountry").listeners.change();
+    assert.match(element("teamClub").innerHTML, /Al Ahly SC/);
+    element("teamClub").value = "Al Ahly SC";
+    await element("teamSearchForm").listeners.submit({ preventDefault() {} });
+    for (let attempt = 0; attempt < 100 && !element("teamContent").innerHTML.includes("Al Ahly FC"); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.deepEqual(JSON.parse(values.get("gfp_favorite_teams")).map((team) => team.slug),
+      ["arsenal", "manchester-city", "al-ahly-fc"]);
+    element("teamContent").listeners.click({ target: { closest: () => ({}) } });
+    assert.deepEqual(JSON.parse(values.get("gfp_favorite_teams")).map((team) => team.slug), ["arsenal", "manchester-city"]);
+    element("favoriteTeams").listeners.click({
+      target: { closest: () => ({ dataset: { select: "arsenal" } }) }
+    });
+    for (let attempt = 0; attempt < 100 && !element("teamContent").innerHTML.includes("Example Player"); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.match(element("teamContent").innerHTML, /Arsenal/);
+    element("languageSelect").value = "ar";
+    await element("languageSelect").listeners.change();
+    assert.match(element("favoriteTeams").innerHTML, /أرسنال/);
+    assert.match(element("teamContent").innerHTML, /أرسنال/);
+    element("teamCountry").value = "Egypt";
+    element("teamCountry").listeners.change();
+    assert.match(element("teamClub").innerHTML, /الأهلي/);
+  } finally {
+    for (const [name, value] of Object.entries(originals)) {
+      if (value === undefined) delete globalThis[name];
+      else globalThis[name] = value;
+    }
+  }
+});

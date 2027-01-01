@@ -47,8 +47,38 @@ export async function loadTeamBadgeDirectory() {
   return directory;
 }
 
+export async function loadClubDirectory() {
+  const response = await fetch(new URL("../data/team-directory.json", import.meta.url));
+  if (!response.ok) throw new Error(`Club directory HTTP ${response.status}`);
+  const directory = await response.json();
+  if (!directory.countries || typeof directory.countries !== "object" || Array.isArray(directory.countries)) {
+    throw new Error("Invalid club directory");
+  }
+  return directory;
+}
+
 function normalizedName(value) {
   return String(value || "").trim().toLocaleLowerCase("en").replace(/\s+/g, " ");
+}
+
+function teamBadgeKey(name, country, competition) {
+  const parts = [name, country, competition].map(normalizedName);
+  if (parts.some((part) => !part || part.startsWith("unknown "))) return "";
+  return JSON.stringify(parts);
+}
+
+export function buildMatchBadgeIndex(matches) {
+  const index = new Map();
+  for (const match of matches) {
+    for (const side of ["home", "away"]) {
+      const key = teamBadgeKey(match[side], match.country, match.competition);
+      const logo = safeTeamLogoUrl(match[`${side}Logo`]);
+      if (!key || !logo) continue;
+      if (!index.has(key)) index.set(key, logo);
+      else if (index.get(key) !== logo) index.set(key, "");
+    }
+  }
+  return index;
 }
 
 export function findClubBadge(directory, country, name) {
@@ -81,6 +111,27 @@ export function findNationalFlag(competition, name) {
   return code ? `https://flagcdn.com/w40/${code}.png` : "";
 }
 
-export function getTeamImageUrl(directory, { name, country, competition, logo } = {}) {
-  return safeTeamLogoUrl(logo) || findNationalFlag(competition, name) || findClubBadge(directory, country, name);
+export function getTeamImageUrls(directory, { name, country, competition, logo, badgeIndex } = {}) {
+  return [...new Set([
+    safeTeamLogoUrl(logo),
+    badgeIndex?.get(teamBadgeKey(name, country, competition)) || "",
+    findNationalFlag(competition, name),
+    findClubBadge(directory, country, name)
+  ].filter(Boolean))];
+}
+
+export function getTeamImageUrl(directory, team = {}) {
+  return getTeamImageUrls(directory, team)[0] || "";
+}
+
+export function advanceTeamImageFallback(image) {
+  const alternatives = JSON.parse(image.dataset.fallbackSrc || "[]");
+  if (alternatives.length) {
+    image.dataset.fallbackSrc = JSON.stringify(alternatives.slice(1));
+    image.src = alternatives[0];
+    return;
+  }
+  image.hidden = true;
+  const fallback = image.nextElementSibling;
+  if (fallback?.hasAttribute("data-badge-fallback")) fallback.hidden = false;
 }

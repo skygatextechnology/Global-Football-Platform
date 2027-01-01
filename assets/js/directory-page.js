@@ -1,6 +1,7 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { escapeHtml, groupLeaguesByCountry } from "./utils.js?v=leagues-group-v1";
+import { fetchApiFootballCountries, fetchLeagueDirectory, fetchSportApiLeagues } from "./league-directory-service.js?v=world-league-directory-v1";
 
 const CONFEDERATIONS = [
   { code: "UEFA", region: "Europe" },
@@ -10,9 +11,6 @@ const CONFEDERATIONS = [
   { code: "CONCACAF", region: "North & Central America / Caribbean" },
   { code: "OFC", region: "Oceania" }
 ];
-
-const SUPABASE_FUNCTIONS_URL = "https://nwxqwsoquzwybtkuyhjz.supabase.co/functions/v1/football-feed";
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tManoAIDLFu3WhvgLVRuaw_-An0GZtr";
 
 const UEFA_COUNTRIES = new Set([
   "Albania", "Andorra", "Armenia", "Austria", "Azerbaijan", "Belarus", "Belgium",
@@ -74,43 +72,9 @@ export function groupCountriesByConfederation(names) {
   return sections;
 }
 
-async function fetchApiFootball(mode) {
-  const response = await fetch(`${SUPABASE_FUNCTIONS_URL}?mode=${mode}`, {
-    headers: {
-      Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
-      apikey: SUPABASE_PUBLISHABLE_KEY
-    }
-  });
-  if (!response.ok) throw new Error(`API-Football HTTP ${response.status}`);
-  const payload = await response.json();
-  if ((Array.isArray(payload.errors) && payload.errors.length) ||
-      (payload.errors && typeof payload.errors === "object" && Object.keys(payload.errors).length)) {
-    throw new Error("API-Football reported a provider error");
-  }
-  if (!Array.isArray(payload.response)) throw new Error("API-Football returned an invalid response");
-  return payload.response;
-}
-
-async function fetchSportApiLeagues() {
-  const response = await fetch(`${APP_CONFIG.supabaseUrl}/functions/v1/sportapi-feed?mode=leagues`, {
-    headers: {
-      Authorization: `Bearer ${APP_CONFIG.supabaseAnonKey}`,
-      apikey: APP_CONFIG.supabaseAnonKey
-    }
-  });
-  const payload = await response.json();
-  if (!response.ok || !Array.isArray(payload.leagues)) {
-    throw new Error(payload.error || `SportAPI HTTP ${response.status}`);
-  }
-  if (!payload.leagues.length) throw new Error("SportAPI returned no leagues");
-  return payload;
-}
-
 export async function fetchCountryDirectory() {
   try {
-    const rows = await fetchApiFootball("countries");
-    const names = rows.map((row) => row.name).filter((name) => typeof name === "string" && name.trim());
-    if (!names.length) throw new Error("API-Football returned no countries");
+    const names = await fetchApiFootballCountries();
     return {
       names,
       note: "Data provided by API-Football."
@@ -160,28 +124,16 @@ async function renderLeagues() {
   const container = document.getElementById("leaguesList");
   if (!container) return;
 
-  let leagues;
-  let note;
+  let directory;
   try {
-    const result = await fetchSportApiLeagues();
-    leagues = result.leagues;
-    note = result.warning || "Data provided by SportAPI.";
-  } catch (sportApiError) {
-    try {
-      const rows = await fetchApiFootball("leagues");
-      leagues = rows.filter((row) => row.league?.name).map((row) => ({
-        name: row.league.name,
-        country: row.country?.name || "International"
-      }));
-      note = `SportAPI unavailable: ${sportApiError.message}. Data provided by API-Football.`;
-    } catch (apiError) {
-      container.innerHTML = `<div class="panel" style="color:var(--text-secondary);"></div>`;
-      container.firstElementChild.textContent =
-        `Leagues unavailable: ${sportApiError.message}; ${apiError.message}.`;
-      return;
-    }
+    directory = await fetchLeagueDirectory();
+  } catch (error) {
+    container.innerHTML = `<div class="panel" style="color:var(--text-secondary);"></div>`;
+    container.firstElementChild.textContent = `Leagues unavailable: ${error.message}`;
+    return;
   }
 
+  const { leagues, note } = directory;
   if (!leagues.length) {
     container.innerHTML = `<div class="panel" style="color:var(--text-secondary);">No leagues are currently available.</div>`;
     return;

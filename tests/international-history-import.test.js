@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseTournamentFile } from "../scripts/import-international-history.js";
 import {
+  buildHistoryFilterOptions,
   filterCompletedHistoryRecords,
   fetchSupabaseHistoryMatches,
   getHistoryDateRange,
@@ -161,6 +162,52 @@ test("history filters work separately or together within the chosen decade", () 
   assert.deepEqual(filterCompletedHistoryRecords(records, decade, { competition: "world cup", country: "chile", team: "BRAZIL" }), [records[0]]);
   assert.deepEqual(filterCompletedHistoryRecords(records, year, { team: "England" }), []);
   assert.equal(getHistoryDateRange({ decade: "1960–1969", year: "1970" }), null);
+});
+
+test("history dropdown choices follow the competition country and include both teams", () => {
+  const record = (country, competition, home, away, status = "finished") => ({
+    status, competitions: { name_en: competition, countries: { name_en: country } },
+    home_team: { name_en: home }, away_team: { name_en: away }
+  });
+  const records = [
+    record("England", "Premier League", "Arsenal", "Chelsea"),
+    record("england", "FA Cup", "Chelsea", "Arsenal"),
+    record("New England", "Regional Cup", "Revolution", "Other"),
+    record("Spain", "La Liga", "Barcelona", "Real Madrid"),
+    record("Spain", "Future League", "Upcoming", "Other", "scheduled")
+  ];
+  assert.deepEqual(buildHistoryFilterOptions(records, "ENGLAND"), {
+    countries: ["England", "New England", "Spain"],
+    competitions: ["FA Cup", "Premier League"],
+    teams: ["Arsenal", "Chelsea"]
+  });
+  const all = buildHistoryFilterOptions(records);
+  assert.ok(all.competitions.includes("La Liga"));
+  assert.ok(all.teams.includes("Revolution"));
+  assert.ok(!all.teams.includes("Upcoming"));
+  assert.deepEqual(buildHistoryFilterOptions(records, "Unknown").teams, []);
+});
+
+test("selected dropdown names match exactly while custom searches retain substring matching", () => {
+  const records = [
+    { match_date: "2020-01-01", status: "finished",
+      competitions: { name_en: "Premier League", countries: { name_en: "England" } },
+      home_team: { name_en: "Arsenal" }, away_team: { name_en: "Chelsea" } },
+    { match_date: "2020-01-02", status: "finished",
+      competitions: { name_en: "Premier League 2", countries: { name_en: "New England" } },
+      home_team: { name_en: "Arsenal Women" }, away_team: { name_en: "Chelsea" } }
+  ];
+  const range = getHistoryDateRange({ decade: `2020–${Math.min(2029, new Date().getFullYear())}` });
+  assert.deepEqual(filterCompletedHistoryRecords(records, range, {
+    country: "England", competition: "Premier League", team: "Arsenal",
+    exactCountry: true, exactCompetition: true, exactTeam: true
+  }), [records[0]]);
+  assert.equal(filterCompletedHistoryRecords(records, range, { team: "Arsenal" }).length, 2);
+  assert.equal(filterCompletedHistoryRecords(records, range, { country: "England" }).length, 2);
+  assert.equal(filterCompletedHistoryRecords(records, range, { competition: "Premier League" }).length, 2);
+  assert.deepEqual(filterCompletedHistoryRecords(records, range, { country: "England", exactCountry: true }), [records[0]]);
+  assert.deepEqual(filterCompletedHistoryRecords(records, range, { competition: "Premier League", exactCompetition: true }), [records[0]]);
+  assert.deepEqual(filterCompletedHistoryRecords(records, range, { team: "Arsenal", exactTeam: true }), [records[0]]);
 });
 
 test("Supabase history scans beyond the first page before filtering", async () => {

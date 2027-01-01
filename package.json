@@ -11,6 +11,7 @@
     "import:history": "node scripts/import-history.js",
     "import:international-history": "node scripts/import-international-history.js",
     "import:global-history": "node scripts/import-global-history.js",
+    "build:team-directory": "node scripts/build-team-directory.js",
     "import:openliga-history": "node scripts/import-openliga-history.js",
     "import:team-badges": "node scripts/import-team-badges.js",
     "sync:daily": "node scripts/sync-daily.js",

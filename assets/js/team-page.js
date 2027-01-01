@@ -1,6 +1,6 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
-import { buildDecades } from "./history-service.js";
+import { buildDecades } from "./history-service.js?v=persistent-provider-cache-v1";
 import { fetchTeamProfile } from "./team-service.js";
 
 let selectedDecade = "";

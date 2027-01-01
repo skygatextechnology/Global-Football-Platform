@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findClubBadge, findNationalFlag, getTeamImageUrl, safeTeamLogoUrl } from "../assets/js/history-team-images.js";
+import { advanceTeamImageFallback, buildMatchBadgeIndex, findClubBadge, findNationalFlag, getTeamImageUrl, getTeamImageUrls, safeTeamLogoUrl } from "../assets/js/history-team-images.js";
 
 test("matches a club badge only by an unambiguous team name and country", () => {
   const directory = { countries: {
@@ -36,4 +36,50 @@ test("prefers trusted provider badges and falls back without accepting unsafe UR
   assert.equal(safeTeamLogoUrl("https://highlightly.net/team.png"), "https://highlightly.net/team.png");
   assert.equal(safeTeamLogoUrl("https://highlightly.net.evil.example/team.png"), "");
   assert.equal(safeTeamLogoUrl("javascript:alert(1)"), "");
+});
+
+test("reuses unambiguous provider badges only for the same team, country and competition", () => {
+  const logo = "https://img.thesports.com/football/team/example.png";
+  const fixture = {
+    home: "Home FC", homeLogo: logo, away: "Away FC", awayLogo: "",
+    country: "England", competition: "Premier League"
+  };
+  const index = buildMatchBadgeIndex([fixture, { ...fixture }]);
+  const team = { name: "home fc", country: "England", competition: "Premier League", badgeIndex: index };
+  assert.equal(getTeamImageUrl(null, team), logo);
+  assert.equal(getTeamImageUrl(null, { ...team, country: "Spain" }), "");
+  assert.equal(getTeamImageUrl(null, { ...team, competition: "FA Cup" }), "");
+  assert.equal(getTeamImageUrl(null, { ...team, name: "Another FC" }), "");
+  const conflicting = buildMatchBadgeIndex([fixture, { ...fixture, homeLogo: "https://highlightly.net/other.png" }]);
+  assert.equal(getTeamImageUrl(null, { ...team, badgeIndex: conflicting }), "");
+  const unknown = buildMatchBadgeIndex([{ ...fixture, country: "Unknown country" }]);
+  assert.equal(getTeamImageUrl(null, { ...team, country: "Unknown country", badgeIndex: unknown }), "");
+});
+
+test("orders distinct fallback badges after the provider image", () => {
+  const directory = { countries: { England: [{ names: ["Arsenal"], logo: "https://a.espncdn.com/arsenal.png" }] } };
+  const logo = "https://highlightly.net/arsenal.png";
+  const badgeIndex = buildMatchBadgeIndex([{
+    home: "Arsenal", homeLogo: logo, country: "England", competition: "Premier League"
+  }]);
+  assert.deepEqual(getTeamImageUrls(directory, {
+    name: "Arsenal", country: "England", competition: "Premier League", logo, badgeIndex
+  }), [logo, "https://a.espncdn.com/arsenal.png"]);
+});
+
+test("tries the next badge on image failure before showing initials", () => {
+  const fallback = { hidden: true, hasAttribute: (name) => name === "data-badge-fallback" };
+  const image = {
+    dataset: { fallbackSrc: JSON.stringify(["https://a.espncdn.com/arsenal.png"]) },
+    src: "https://highlightly.net/broken.png",
+    hidden: false,
+    nextElementSibling: fallback
+  };
+  advanceTeamImageFallback(image);
+  assert.equal(image.src, "https://a.espncdn.com/arsenal.png");
+  assert.equal(image.hidden, false);
+  assert.equal(fallback.hidden, true);
+  advanceTeamImageFallback(image);
+  assert.equal(image.hidden, true);
+  assert.equal(fallback.hidden, false);
 });

@@ -5,16 +5,113 @@ import { escapeHtml } from "./utils.js?v=sportapi-v1";
 import { getTeamImageUrl, loadTeamBadgeDirectory } from "./history-team-images.js?v=dashboard-images-v1";
 import {
   buildDecades,
+  buildHistoryFilterOptions,
   fetchHistoricalRecords,
   sortHistoricalRecords
-} from "./history-service.js?v=history-filters-v2";
+} from "./history-service.js?v=persistent-provider-cache-v1";
 
 let activeDecade = "";
 let archiveRecords = [];
 let currentPage = 1;
 let latestRequest = 0;
+let latestOptionsRequest = 0;
+let pendingOptions = null;
+let optionRecords = [];
+let optionStatus = { loading: true, note: "" };
 let badgeDirectory = null;
 const RESULTS_PER_PAGE = 100;
+const CUSTOM_VALUE = "__other__";
+
+function filterValue(name) {
+  const select = document.getElementById(`${name}Filter`);
+  return select.value === CUSTOM_VALUE
+    ? document.getElementById(`${name}Custom`).value.trim()
+    : select.value;
+}
+
+function updateCustomField(name) {
+  const custom = document.getElementById(`${name}Filter`).value === CUSTOM_VALUE;
+  document.getElementById(`${name}CustomLabel`).hidden = !custom;
+  document.getElementById(`${name}Custom`).required = custom;
+}
+
+function setFilterOptions(name, values, allLabel) {
+  const select = document.getElementById(`${name}Filter`);
+  const current = select.value;
+  const options = [...values];
+  if (current && current !== CUSTOM_VALUE && !options.includes(current)) options.push(current);
+  select.innerHTML = `<option value="">${escapeHtml(allLabel)}</option>` +
+    options.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join("") +
+    `<option value="${CUSTOM_VALUE}">${escapeHtml(t("history_filter_other", "Other..."))}</option>`;
+  select.value = current;
+  updateCustomField(name);
+}
+
+function renderFilterOptions() {
+  const options = buildHistoryFilterOptions(optionRecords, filterValue("country"));
+  setFilterOptions("country", options.countries, t("history_filter_all_countries", "All countries"));
+  setFilterOptions("competition", options.competitions, t("history_filter_all_competitions", "All competitions"));
+  setFilterOptions("team", options.teams, t("history_filter_all_teams", "All clubs and teams"));
+}
+
+function updateCountryOptions() {
+  for (const dependent of ["competition", "team"]) {
+    document.getElementById(`${dependent}Filter`).value = "";
+    document.getElementById(`${dependent}Custom`).value = "";
+  }
+  renderFilterOptions();
+}
+
+function renderYearOptions() {
+  const select = document.getElementById("yearFilter");
+  const current = select.value;
+  const decade = buildDecades(APP_CONFIG.historyStartYear).find((item) => item.label === activeDecade);
+  const years = [];
+  for (let year = decade.end; year >= decade.start; year--) years.push(year);
+  select.innerHTML = `<option value="">${escapeHtml(t("history_filter_all_years", "All years"))}</option>` +
+    years.map((year) => `<option value="${year}">${year}</option>`).join("");
+  select.value = years.includes(Number(current)) ? current : "";
+}
+
+function renderOptionStatus() {
+  const status = document.getElementById("filterOptionsStatus");
+  status.textContent = optionStatus.loading
+    ? t("history_filter_loading", "Loading filter options...")
+    : `${t("history_filter_coverage", "Options are based on available records and may be incomplete.")} ${optionStatus.note}`;
+}
+
+function getOptionResult(decade, year) {
+  const key = `${decade}:${year}`;
+  if (pendingOptions?.key === key) return pendingOptions.promise;
+  const promise = fetchHistoricalRecords({ decade, year });
+  pendingOptions = { key, promise };
+  const clear = () => { if (pendingOptions?.promise === promise) pendingOptions = null; };
+  promise.then(clear, clear);
+  return promise;
+}
+
+async function loadFilterOptions() {
+  const request = ++latestOptionsRequest;
+  const decade = activeDecade;
+  const year = document.getElementById("yearFilter").value;
+  optionRecords = [];
+  optionStatus = { loading: true, note: "" };
+  renderFilterOptions();
+  renderOptionStatus();
+  try {
+    const result = await getOptionResult(decade, year);
+    if (request !== latestOptionsRequest) return;
+    optionRecords = result.records;
+    optionStatus = { loading: false, note: result.coverageNote };
+    renderFilterOptions();
+    renderOptionStatus();
+  } catch (error) {
+    console.error("Unable to load history filter options:", error);
+    if (request !== latestOptionsRequest) return;
+    optionStatus = { loading: false, note: t("history_filter_error", "Filter options could not be loaded. Use Other to search.") };
+    renderOptionStatus();
+  }
+}
 
 function teamImage(team, competition) {
   const name = team?.name_en || "";
@@ -27,17 +124,7 @@ function renderDecadeButtons() {
   if (!container) return;
 
   const decades = buildDecades(APP_CONFIG.historyStartYear).reverse();
-  const selected = decades.find((decade) => decade.label === activeDecade);
   const yearFilter = document.getElementById("yearFilter");
-  if (selected && yearFilter) {
-    yearFilter.min = String(selected.start);
-    yearFilter.max = String(selected.end);
-    yearFilter.placeholder = `Year (${selected.start}–${selected.end})`;
-  }
-  const hint = document.getElementById("archiveFilterHint");
-  if (hint && selected) {
-    hint.textContent = `All fields are optional. Search within ${selected.label}; combine fields to narrow the results. Coverage varies by competition and year. An API-Football lookup also requires a year and competition.`;
-  }
   container.innerHTML = decades
     .map(
       (d) => `
@@ -51,9 +138,10 @@ function renderDecadeButtons() {
     btn.addEventListener("click", () => {
       const selectedDecade = btn.getAttribute("data-decade");
       if (selectedDecade !== activeDecade && yearFilter) yearFilter.value = "";
-      if (selectedDecade === activeDecade && yearFilter && !yearFilter.reportValidity()) return;
       activeDecade = selectedDecade;
+      renderYearOptions();
       renderDecadeButtons();
+      loadFilterOptions();
       loadArchive();
     });
   });
@@ -63,15 +151,22 @@ async function loadArchive() {
   const request = ++latestRequest;
   archiveRecords = [];
   const year = document.getElementById("yearFilter")?.value || "";
-  const country = document.getElementById("countryFilter")?.value.trim() || "";
-  const competition = document.getElementById("competitionFilter")?.value.trim() || "";
-  const team = document.getElementById("teamFilter")?.value.trim() || "";
+  const country = filterValue("country");
+  const competition = filterValue("competition");
+  const team = filterValue("team");
   const noteEl = document.getElementById("coverageNote");
   const listEl = document.getElementById("archiveResults");
   if (noteEl) noteEl.textContent = "Loading historical results...";
   if (listEl) listEl.textContent = "";
   try {
-    const result = await fetchHistoricalRecords({ decade: activeDecade, year, country, competition, team });
+    const result = country || competition || team
+      ? await fetchHistoricalRecords({
+          decade: activeDecade, year, country, competition, team,
+          exactCountry: document.getElementById("countryFilter").value !== CUSTOM_VALUE,
+          exactCompetition: document.getElementById("competitionFilter").value !== CUSTOM_VALUE,
+          exactTeam: document.getElementById("teamFilter").value !== CUSTOM_VALUE
+        })
+      : await getOptionResult(activeDecade, year);
     if (request !== latestRequest) return;
     archiveRecords = sortHistoricalRecords(result.records);
     currentPage = 1;
@@ -150,12 +245,25 @@ async function bootstrap() {
   const params = new URLSearchParams(window.location.search);
   const decades = buildDecades(APP_CONFIG.historyStartYear);
   activeDecade = decades.find((decade) => decade.label === params.get("decade"))?.label || decades[decades.length - 1].label;
+  renderYearOptions();
+  renderFilterOptions();
   renderDecadeButtons();
 
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
   langSelect?.addEventListener("change", async (e) => {
-    await loadLanguage(e.target.value, { version: "navigation-v1" });
+    await loadLanguage(e.target.value, { version: "history-dropdowns-v1" });
+    renderYearOptions();
+    renderFilterOptions();
+    renderOptionStatus();
   });
+  document.getElementById("yearFilter").addEventListener("change", loadFilterOptions);
+  for (const name of ["country", "competition", "team"]) {
+    document.getElementById(`${name}Filter`).addEventListener("change", () => {
+      updateCustomField(name);
+      if (name === "country") updateCountryOptions();
+    });
+  }
+  document.getElementById("countryCustom").addEventListener("change", updateCountryOptions);
   document.getElementById("archiveFilters")?.addEventListener("submit", (event) => {
     event.preventDefault();
     loadArchive();
@@ -170,7 +278,12 @@ async function bootstrap() {
       const note = document.getElementById("badgeNote");
       if (note) note.textContent = "Club badges are currently unavailable. Country flags may still be shown.";
     });
-  await Promise.all([loadLanguage(lang, { version: "navigation-v1" }), loadArchive()]);
+  const languageReady = loadLanguage(lang, { version: "history-dropdowns-v1" }).then(() => {
+    renderYearOptions();
+    renderFilterOptions();
+    renderOptionStatus();
+  });
+  await Promise.all([languageReady, loadFilterOptions(), loadArchive()]);
 }
 
 bootstrap();

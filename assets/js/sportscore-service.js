@@ -1,14 +1,14 @@
 import { dedupedFetch } from "./cache-service.js";
 import { safeTeamLogoUrl } from "./history-team-images.js?v=sportscore-v1";
+import { fetchProviderData } from "./provider-data-service.js?v=persistent-provider-cache-v1";
 
-const API_URL = "https://sportscore.com/api/v1";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DAY_LIMIT = 200;
 const CACHE_MS = 30 * 60 * 1000;
 let nextRequestAt = 0;
 let rateLimitedUntil = 0;
 
-async function fetchJson(url) {
+async function fetchJson(resource, parameters = {}) {
   const now = Date.now();
   const wait = Math.max(0, nextRequestAt - now);
   nextRequestAt = now + wait + 150;
@@ -18,21 +18,14 @@ async function fetchJson(url) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {
-    const response = await fetch(url, {
-      signal: controller.signal,
-      credentials: "omit",
-      referrerPolicy: "no-referrer"
+    return await fetchProviderData({ provider: "sportscore", resource, ...parameters }, {
+      signal: controller.signal
     });
-    if (response.status === 429) {
-      const retryAfter = response.headers?.get("retry-after");
-      const seconds = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : 0;
-      const retryDate = retryAfter && !seconds ? Date.parse(retryAfter) : 0;
-      rateLimitedUntil = Math.max(Date.now() + 60000,
-        Number.isFinite(seconds) ? Date.now() + seconds * 1000 : 0,
-        Number.isFinite(retryDate) ? retryDate : 0);
+  } catch (error) {
+    if (/HTTP 429/.test(error instanceof Error ? error.message : String(error))) {
+      rateLimitedUntil = Date.now() + 60_000;
     }
-    if (!response.ok) throw new Error(`SportScore HTTP ${response.status}`);
-    return await response.json();
+    throw error;
   } finally {
     clearTimeout(timeout);
   }
@@ -101,15 +94,14 @@ function normalizeList(payload, limited) {
 }
 
 function fetchDay(date, today) {
-  const url = new URL(`${API_URL}/fixtures/`);
-  url.search = new URLSearchParams({ sport: "football", date, limit: String(DAY_LIMIT) });
-  return dedupedFetch(`sportscore_day_${date}`, async () => normalizeList(await fetchJson(url), true),
+  return dedupedFetch(`sportscore_day_${date}`, async () =>
+    normalizeList(await fetchJson("fixtures", { date }), true),
     date === today ? 60000 : CACHE_MS);
 }
 
 function fetchLive() {
   return dedupedFetch("sportscore_live", async () =>
-    normalizeList(await fetchJson(`${API_URL}/football/live/`), false), 60000);
+    normalizeList(await fetchJson("live"), false), 60000);
 }
 
 export async function fetchSportScoreMatches(now = new Date()) {
@@ -143,14 +135,71 @@ export async function fetchSportScoreMatches(now = new Date()) {
 
 export async function fetchSportScoreMatch(id) {
   if (!/^[a-z0-9]+$/i.test(id)) throw new Error("Invalid SportScore match ID");
-  const url = new URL(`${API_URL}/match/`);
-  url.search = new URLSearchParams({ sport: "football", id });
   const result = await dedupedFetch(`sportscore_match_${id}`, async () => {
-    const payload = await fetchJson(url);
+    const payload = await fetchJson("match", { id });
     const match = normalizeSportScoreMatch(payload?.match);
     if (!match || match.id !== `sportscore-${id}`) throw new Error("SportScore returned an invalid match");
     return match;
   }, 60000);
   if (result.stale) throw result.error || new Error("SportScore match data is out of date");
   return result.data;
+}
+
+export async function searchSportScoreTeams(query) {
+  const term = query.trim();
+  if (term.length < 2 || term.length > 100) throw new Error("Enter between 2 and 100 characters");
+  return dedupedFetch(`sportscore_search_${term.toLowerCase()}`, async () => {
+    const payload = await fetchJson("search", { q: term });
+    if (!Array.isArray(payload?.teams)) throw new Error("SportScore returned an invalid team search");
+    const teams = new Map();
+    for (const team of payload.teams) {
+      if (typeof team?.name !== "string" || !team.name.trim() ||
+          typeof team.slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(team.slug)) continue;
+      teams.set(team.slug, {
+        name: team.name.trim(),
+        slug: team.slug,
+        country: typeof team.country === "string" ? team.country.trim() : "",
+        logo: safeTeamLogoUrl(team.logo)
+      });
+    }
+    return [...teams.values()];
+  }, 5 * 60 * 1000);
+}
+
+export async function fetchSportScoreTeam(slug) {
+  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    throw new Error("Invalid SportScore team slug");
+  }
+  return dedupedFetch(`sportscore_team_${slug}`, async () => {
+    const payload = await fetchJson("team", { slug });
+    if (payload?.team?.slug !== slug || typeof payload.team.name !== "string" ||
+        !payload.team.name.trim() || !Array.isArray(payload.matches) || !Array.isArray(payload.squad)) {
+      throw new Error("SportScore returned an invalid team profile");
+    }
+    let invalid = 0;
+    const matches = [];
+    for (const row of payload.matches) {
+      const match = normalizeSportScoreMatch(row);
+      if (!match || (row.home_slug !== slug && row.away_slug !== slug)) {
+        invalid += 1;
+        continue;
+      }
+      matches.push(match);
+    }
+    if (invalid) console.warn(`SportScore returned ${invalid} invalid team matches.`);
+    return {
+      team: {
+        name: payload.team.name.trim(), slug,
+        country: typeof payload.team.country === "string" ? payload.team.country : "",
+        logo: safeTeamLogoUrl(payload.team.logo)
+      },
+      matches,
+      squad: payload.squad.filter((player) => typeof player?.name === "string" && player.name.trim())
+        .map((player) => ({
+          name: player.name.trim(),
+          position: typeof player.position === "string" ? player.position : ""
+        })),
+      invalid
+    };
+  }, 60 * 1000);
 }

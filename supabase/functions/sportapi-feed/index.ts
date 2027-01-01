@@ -44,6 +44,7 @@ async function loadLeagues() {
     };
   }
   try {
+    if (!sportApiKey) throw new Error("SPORTAPI_API_KEY is not configured");
     const response = await fetch("https://sportapi.ai/api/leagues", {
       headers: { "X-Api-Key": sportApiKey! }
     });
@@ -82,6 +83,7 @@ async function loadDay(date: string) {
   }
 
   try {
+    if (!sportApiKey) throw new Error("SPORTAPI_API_KEY is not configured");
     const response = await fetch(`https://sportapi.ai/api/fixtures/date/${date}`, {
       headers: { "X-Api-Key": sportApiKey! }
     });
@@ -107,8 +109,8 @@ async function loadDay(date: string) {
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
-  if (!supabaseUrl || !serviceKey || !sportApiKey) {
-    return json({ error: "SportAPI server configuration is incomplete" }, 503);
+  if (!supabaseUrl || !serviceKey) {
+    return json({ error: "SportAPI database configuration is incomplete" }, 503);
   }
 
   const params = new URL(request.url).searchParams;

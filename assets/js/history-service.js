@@ -1,4 +1,5 @@
 import { APP_CONFIG } from "./config.js";
+import { fetchProviderData } from "./provider-data-service.js?v=persistent-provider-cache-v1";
 import { getSupabaseClient } from "./supabase-client.js";
 
 const TOURNAMENT_HISTORY_START = 1960;
@@ -99,9 +100,12 @@ async function fetchOpenLigaHistory({ decade, year }) {
 
   const responses = await Promise.all(
     seasons.map(async (season) => {
-      const response = await fetch(`https://api.openligadb.de/getmatchdata/bl1/${season}`);
-      if (!response.ok) return [];
-      const rows = await response.json();
+      const rows = await fetchProviderData({
+        provider: "openligadb",
+        resource: "matches",
+        shortcut: "bl1",
+        season
+      });
       return Array.isArray(rows) ? rows : [];
     })
   );
@@ -350,11 +354,12 @@ export function getHistoryDateRange({ decade, year } = {}) {
   };
 }
 
-export function filterCompletedHistoryRecords(records, dateRange, { country, competition, team } = {}) {
+export function filterCompletedHistoryRecords(records, dateRange, { country, competition, team, exactCountry, exactCompetition, exactTeam } = {}) {
   if (!dateRange) return [];
   const countryFilter = country?.trim().toLowerCase() || "";
   const competitionFilter = competition?.trim().toLowerCase() || "";
   const teamFilter = team?.trim().toLowerCase() || "";
+  const matches = (name, value, exact) => exact ? name.trim().toLowerCase() === value : name.toLowerCase().includes(value);
   return records.filter((row) => {
     const matchDate = row.match_date || "";
     const countryName = row.competitions?.countries?.name_en || "";
@@ -363,13 +368,38 @@ export function filterCompletedHistoryRecords(records, dateRange, { country, com
     const away = row.away_team?.name_en || "";
     if (row.status?.toLowerCase() !== "finished") return false;
     if (matchDate < dateRange.startDate || matchDate > dateRange.endDate) return false;
-    if (countryFilter && !countryName.toLowerCase().includes(countryFilter)) return false;
-    if (competitionFilter && !competitionName.toLowerCase().includes(competitionFilter)) return false;
-    if (teamFilter && !home.toLowerCase().includes(teamFilter) && !away.toLowerCase().includes(teamFilter)) {
+    if (countryFilter && !matches(countryName, countryFilter, exactCountry)) return false;
+    if (competitionFilter && !matches(competitionName, competitionFilter, exactCompetition)) return false;
+    if (teamFilter && !matches(home, teamFilter, exactTeam) && !matches(away, teamFilter, exactTeam)) {
       return false;
     }
     return true;
   });
+}
+
+export function buildHistoryFilterOptions(records, country = "") {
+  const countries = new Map();
+  const competitions = new Map();
+  const teams = new Map();
+  const selectedCountry = country.trim().toLowerCase();
+  function add(map, value) {
+    if (typeof value !== "string" || !value.trim()) return;
+    const name = value.trim();
+    const key = name.toLowerCase();
+    if (!map.has(key)) map.set(key, name);
+  }
+  for (const row of records) {
+    if (row.status?.toLowerCase() !== "finished") continue;
+    const countryName = row.competitions?.countries?.name_en || "";
+    add(countries, countryName);
+    if (selectedCountry && countryName.trim().toLowerCase() !== selectedCountry) continue;
+    add(competitions, row.competitions?.name_en);
+    add(teams, row.home_team?.name_en);
+    add(teams, row.away_team?.name_en);
+  }
+  const collator = new Intl.Collator("en", { sensitivity: "base" });
+  const sorted = (map) => [...map.values()].sort(collator.compare);
+  return { countries: sorted(countries), competitions: sorted(competitions), teams: sorted(teams) };
 }
 
 export function mergeHistoricalRecords(...recordGroups) {
@@ -444,11 +474,14 @@ export async function fetchSupabaseHistoryMatches(client, dateRange) {
   return { records, error: null, truncated: true };
 }
 
-export async function fetchHistoricalRecords({ decade, year, country, competition, team } = {}) {
+export async function fetchHistoricalRecords({ decade, year, country, competition, team, exactCountry, exactCompetition, exactTeam } = {}) {
   const filters = {
     country: country?.trim() || "",
     competition: competition?.trim() || "",
-    team: team?.trim() || ""
+    team: team?.trim() || "",
+    exactCountry,
+    exactCompetition,
+    exactTeam
   };
   const dateRange = getHistoryDateRange({ decade, year });
   if (!dateRange) {

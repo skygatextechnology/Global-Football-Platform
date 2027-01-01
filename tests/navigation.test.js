@@ -6,6 +6,7 @@ test("public headers link to the landing page and matches dashboard", async () =
   const pages = [
     ["index.html", "./"],
     ["matches.html", "./"],
+    ["my-teams.html", "./"],
     ["live.html", "./"],
     ["history.html", "./"],
     ["countries.html", "./"],
@@ -33,6 +34,15 @@ test("region filters are keyboard-operable buttons with an initial selection", a
   assert.ok(items.every((item) => /<button\b[^>]*type="button"[^>]*aria-pressed="(?:true|false)"/.test(item)));
   assert.match(items[0], /data-confederation="all" aria-pressed="true"/);
   assert.ok(items.slice(1).every((item) => item.includes('aria-pressed="false"')));
+});
+
+test("standings use worldwide country and league selectors without filtering matches", async () => {
+  const html = await readFile(new URL("../matches.html", import.meta.url), "utf8");
+  assert.match(html, /<select\b[^>]*id="standingsCountrySelect"/);
+  assert.match(html, /<select\b[^>]*id="standingsLeagueSelect"/);
+  assert.match(html, /id="standingsDirectoryNote"/);
+  assert.doesNotMatch(html, /data-featured-competition=/);
+  assert.match(html, /id="standingsTitle"/);
 });
 
 test("match details provides a return link to the dashboard", async () => {

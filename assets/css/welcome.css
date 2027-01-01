@@ -45,7 +45,7 @@ a:focus-visible {
 }
 
 .welcome-header { padding-block: 28px; }
-.header-actions { display: flex; align-items: center; gap: 20px; }
+.header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; }
 .language-select {
   padding: 8px;
   border: 1px solid rgba(255, 255, 255, .4);

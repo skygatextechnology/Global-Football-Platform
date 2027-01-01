@@ -1,13 +1,12 @@
 import { APP_CONFIG } from "./config.js";
 import { getSupabaseClient } from "./supabase-client.js";
 import { dedupedFetch } from "./cache-service.js";
-import { fetchOpenFootballHistoryYear } from "./history-service.js";
+import { fetchOpenFootballHistoryYear } from "./history-service.js?v=persistent-provider-cache-v1";
 import { safeTeamLogoUrl } from "./history-team-images.js?v=dashboard-images-v1";
+import { fetchProviderData } from "./provider-data-service.js?v=persistent-provider-cache-v1";
 
-const OPEN_LIGA_DB_URL = "https://api.openligadb.de";
 const SUPABASE_FUNCTIONS_URL = "https://nwxqwsoquzwybtkuyhjz.supabase.co/functions/v1/football-feed";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tManoAIDLFu3WhvgLVRuaw_-An0GZtr";
-const ESPN_SCOREBOARD_URL = "https://site.api.espn.com/apis/site/v2/sports/soccer";
 const ESPN_HISTORY_CACHE_TTL_MS = 30 * 60 * 1000;
 const UPCOMING_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const ESPN_LEAGUES = [
@@ -152,16 +151,17 @@ async function fetchEspnLeagueMatches(league, date, cacheTtlMs) {
   return dedupedFetch(
     `espn_matches_${league.id}_${dateKey}`,
     async () => {
-      const query = new URLSearchParams({ dates: dateKey, limit: "1000" });
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 20000);
       try {
-        const response = await fetch(`${ESPN_SCOREBOARD_URL}/${league.id}/scoreboard?${query}`, {
-          cache: "no-store",
+        const payload = await fetchProviderData({
+          provider: "espn",
+          resource: "scoreboard",
+          league: league.id,
+          date: dateKey
+        }, {
           signal: controller.signal
         });
-        if (!response.ok) throw new Error(`ESPN ${league.id} scoreboard HTTP ${response.status}`);
-        const payload = await response.json();
         if (!Array.isArray(payload.events)) throw new Error(`ESPN ${league.id} returned an invalid scoreboard`);
         return normalizeEspnMatches(payload, league);
       } finally {
@@ -420,9 +420,12 @@ async function fetchOpenLigaMatchesUncached() {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
   try {
-    const response = await fetch(`${OPEN_LIGA_DB_URL}/getmatchdata/bl1/${season}`, { signal: controller.signal });
-    if (!response.ok) throw new Error(`OpenLigaDB HTTP ${response.status}`);
-    const rows = await response.json();
+    const rows = await fetchProviderData({
+      provider: "openligadb",
+      resource: "matches",
+      shortcut: "bl1",
+      season
+    }, { signal: controller.signal });
     if (!Array.isArray(rows)) throw new Error("OpenLigaDB returned an invalid match list");
     return normalizeOpenLigaMatches(rows);
   } finally {

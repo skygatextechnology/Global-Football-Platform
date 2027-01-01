@@ -30,16 +30,19 @@ test("loads future fixtures across months and reports partial provider failures"
   const dates = new Set();
   globalThis.fetch = async (input) => {
     const url = new URL(input);
-    if (url.hostname === "api.openligadb.de") {
+    if (url.searchParams.get("provider") === "openligadb") {
       return { ok: true, json: async () => [{
         matchID: 901, matchDateTimeUTC: "2041-01-02T12:00:00Z", matchIsFinished: false,
         team1: { teamName: "German Home" }, team2: { teamName: "German Away" }, leagueName: "Bundesliga"
       }] };
     }
-    const date = url.searchParams.get("dates");
+    const date = url.searchParams.get("date");
+    const league = url.searchParams.get("league");
     dates.add(date);
-    if (url.pathname.includes("/soccer/eng.2/")) return { ok: false, status: 503 };
-    const events = url.pathname.includes("/soccer/eng.1/") ? [{
+    if (league === "eng.2") {
+      return { ok: false, status: 502, json: async () => ({ error: "ESPN HTTP 503" }) };
+    }
+    const events = league === "eng.1" ? [{
       id: date,
       date: date === "204012" ? "2040-12-31T12:00:00Z" : "2041-01-03T12:00:00Z",
       competitions: [{

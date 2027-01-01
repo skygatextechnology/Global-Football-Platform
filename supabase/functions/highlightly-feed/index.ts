@@ -74,6 +74,7 @@ function nextUtcDay() {
 }
 
 async function fetchPage(date: string, offset: number, token: string): Promise<Payload | null> {
+  if (!highlightlyKey) throw new Error("HIGHLIGHTLY_API_KEY is not configured");
   const reserved = await rpc<boolean>("reserve_highlightly_request", { p_date: date, p_token: token });
   if (!reserved) return null;
   const url = new URL("https://soccer.highlightly.net/matches");
@@ -180,8 +181,8 @@ Deno.serve(async (request) => {
     return new Response(null, { status: 204, headers: { ...cors, "Access-Control-Allow-Origin": origin! } });
   }
   if (request.method !== "GET") return respond({ error: "Method not allowed" }, 405);
-  if (!supabaseUrl || !serviceKey || !highlightlyKey) {
-    return respond({ error: "Highlightly server configuration is incomplete" }, 503);
+  if (!supabaseUrl || !serviceKey) {
+    return respond({ error: "Highlightly database configuration is incomplete" }, 503);
   }
 
   const now = new Date();

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchSportScoreMatch, fetchSportScoreMatches, getSportScoreDates, normalizeSportScoreMatch } from "../assets/js/sportscore-service.js";
+import { fetchSportScoreMatch, fetchSportScoreMatches, fetchSportScoreTeam, getSportScoreDates, normalizeSportScoreMatch, searchSportScoreTeams } from "../assets/js/sportscore-service.js";
 import { getUpcomingWindow, isUpcomingMatch } from "../assets/js/match-service.js";
 
 const fixture = {
@@ -47,7 +47,12 @@ test("reports source errors and date limits while caching successful responses",
     const url = new URL(input);
     requests.push(url);
     const date = url.searchParams.get("date");
-    if (date === "2031-07-04") return { ok: false, status: 503 };
+    assert.equal(url.pathname, "/functions/v1/provider-data-feed");
+    assert.equal(url.searchParams.get("provider"), "sportscore");
+    assert.ok(["fixtures", "live"].includes(url.searchParams.get("resource")));
+    if (date === "2031-07-04") {
+      return { ok: false, status: 502, json: async () => ({ error: "Provider HTTP 503" }) };
+    }
     const matches = date === "2031-07-14" ? Array(200).fill(fixture) : [];
     return { ok: true, json: async () => ({ matches }) };
   };
@@ -59,7 +64,9 @@ test("reports source errors and date limits while caching successful responses",
     assert.equal(result.truncated, true);
     assert.equal(result.matches.length, 200);
     assert.equal(requests.filter((url) => url.searchParams.has("date")).length, getSportScoreDates(now).length);
-    assert.ok(requests.filter((url) => url.searchParams.has("date")).every((url) => url.searchParams.get("limit") === "200"));
+    assert.ok(requests.filter((url) => url.searchParams.has("date")).every((url) =>
+      url.searchParams.get("provider") === "sportscore"
+    ));
     const before = requests.length;
     await fetchSportScoreMatches(now);
     assert.equal(requests.length, before + 1);
@@ -72,7 +79,9 @@ test("loads a SportScore details link by its validated provider ID", async () =>
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input) => {
     const url = new URL(input);
-    assert.equal(url.pathname, "/api/v1/match/");
+    assert.equal(url.pathname, "/functions/v1/provider-data-feed");
+    assert.equal(url.searchParams.get("provider"), "sportscore");
+    assert.equal(url.searchParams.get("resource"), "match");
     assert.equal(url.searchParams.get("id"), "abc123");
     return { ok: true, json: async () => ({ match: { ...fixture, id: "abc123", venue: "Stadium" } }) };
   };
@@ -86,12 +95,48 @@ test("loads a SportScore details link by its validated provider ID", async () =>
   }
 });
 
+test("searches teams and validates a team profile's match identity", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    assert.equal(url.pathname, "/functions/v1/provider-data-feed");
+    assert.equal(url.searchParams.get("provider"), "sportscore");
+    if (url.searchParams.get("resource") === "search") {
+      assert.equal(url.searchParams.get("q"), "Home FC");
+      return { ok: true, json: async () => ({ teams: [
+        { name: "Home FC", slug: "home-fc", country: "England", logo: fixture.home_logo },
+        { name: "Unsafe", slug: "../bad" }
+      ] }) };
+    }
+    assert.equal(url.searchParams.get("slug"), "home-fc");
+    return { ok: true, json: async () => ({
+      team: { name: "Home FC", slug: "home-fc", country: "England", logo: fixture.home_logo },
+      matches: [{ ...fixture, home_slug: "home-fc", away_slug: "away-fc" },
+        { ...fixture, home_slug: "wrong-team", away_slug: "away-fc" }],
+      squad: [{ name: "Player", position: "Forward" }]
+    }) };
+  };
+  try {
+    const search = await searchSportScoreTeams("Home FC");
+    assert.deepEqual(search.data.map((team) => team.slug), ["home-fc"]);
+    assert.equal(search.data[0].country, "England");
+    const profile = await fetchSportScoreTeam("home-fc");
+    assert.equal(profile.data.matches.length, 1);
+    assert.equal(profile.data.invalid, 1);
+    assert.deepEqual(profile.data.squad, [{ name: "Player", position: "Forward" }]);
+    await assert.rejects(fetchSportScoreTeam("../unsafe"), /Invalid/);
+    await assert.rejects(searchSportScoreTeams("a"), /between 2 and 100/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("stops requests during a provider rate-limit cooldown", async () => {
   const originalFetch = globalThis.fetch;
   let requests = 0;
   globalThis.fetch = async () => {
     requests += 1;
-    return { ok: false, status: 429, headers: { get: () => "120" } };
+    return { ok: false, status: 502, json: async () => ({ error: "Provider HTTP 429" }) };
   };
   try {
     await assert.rejects(fetchSportScoreMatch("rateone"), /HTTP 429/);

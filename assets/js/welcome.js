@@ -5,5 +5,5 @@ const language = getSavedLanguage("en");
 if ([...languageSelect.options].some((option) => option.value === language)) {
   languageSelect.value = language;
 }
-loadLanguage(languageSelect.value, { version: "navigation-v1" });
-languageSelect.addEventListener("change", () => loadLanguage(languageSelect.value, { version: "navigation-v1" }));
+loadLanguage(languageSelect.value, { version: "my-teams-v1" });
+languageSelect.addEventListener("change", () => loadLanguage(languageSelect.value, { version: "my-teams-v1" }));

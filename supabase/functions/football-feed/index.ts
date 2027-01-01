@@ -1,3 +1,5 @@
+import { getOrFetchProviderData, storeProviderData } from "../_shared/provider-data-cache.ts";
+
 type DenoRuntime = {
   serve(handler: (request: Request) => Response | Promise<Response>): void;
   env: {
@@ -10,16 +12,17 @@ const deno = (globalThis as typeof globalThis & { Deno: DenoRuntime }).Deno;
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Expose-Headers": "X-Provider-Data-Cache"
 };
 
 const HISTORY_CACHE_TTL_MS = 60 * 60 * 1000;
 const HISTORY_CACHE_MAX_ENTRIES = 100;
 const historyCache = new Map<string, { expiresAt: number; payload: unknown }>();
-const FOOTBALL_DATA_CACHE_TTL_MS = 10 * 1000;
-const footballDataCache = new Map<string, { expiresAt: number; payload: unknown }>();
 const HISTORY_SYNC_DAILY_LIMIT = 24;
 const FINISHED_STATUSES = new Set(["FT", "AET", "PEN", "AWD", "WO"]);
+const supabaseUrl = deno.env.get("SUPABASE_URL");
+const serviceKey = deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
 function json(data: unknown, status = 200, extraHeaders: Record<string, string> = {}) {
   return new Response(JSON.stringify(data), {
@@ -227,6 +230,26 @@ async function processHistorySync(apiKey: string) {
     return json({ status: "failed", error: `API-Football rejected this history request: ${message}` }, 502);
   }
 
+  try {
+    await storeProviderData(
+      supabaseUrl,
+      serviceKey,
+      "api-football",
+      `history-sync:${job.claimed_type}:${job.claimed_season}:${job.claimed_league_id}:${job.claimed_page}`,
+      payload
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "failed to cache API-Football history response";
+    const status = await retryHistoryJob(
+      supabaseUrl,
+      serviceKey,
+      job,
+      message,
+      new Date(Date.now() + 6 * 60 * 60 * 1000)
+    );
+    return json({ status, error: message }, 502);
+  }
+
   const responseRows = Array.isArray(payload.response) ? payload.response : [];
   const totalPages = Math.max(1, Number(payload.paging?.total) || 1);
   if (job.claimed_type === "seed") {
@@ -352,7 +375,7 @@ deno.serve(async (request) => {
   const mode = url.searchParams.get("mode") || "date";
   if (mode === "football-data") {
     const footballDataKey = deno.env.get("FOOTBALL_DATA_API_KEY");
-    if (!footballDataKey) return json({ error: "FOOTBALL_DATA_API_KEY is not configured" }, 503);
+    if (!supabaseUrl || !serviceKey) return json({ error: "Provider cache service credentials are not configured" }, 503);
 
     const todayDate = new Date().toISOString().slice(0, 10);
     const finishedFrom = new Date();
@@ -369,32 +392,32 @@ deno.serve(async (request) => {
     const dateFrom = requestedDate || finishedFromDate;
     const dateTo = requestedDate || todayDate;
     const cacheKey = `${dateFrom}|${dateTo}`;
-    const cached = footballDataCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return json(cached.payload, 200, { "Cache-Control": "public, max-age=10" });
-    }
-    if (cached) footballDataCache.delete(cacheKey);
 
     const params = new URLSearchParams({ dateFrom, dateTo });
     try {
-      const response = await fetch(`https://api.football-data.org/v4/matches?${params}`, {
-        headers: { "X-Auth-Token": footballDataKey }
+      const result = await getOrFetchProviderData(
+        supabaseUrl,
+        serviceKey,
+        "football-data.org",
+        `matches:${cacheKey}`,
+        10 * 1000,
+        async () => {
+          if (!footballDataKey) throw new Error("FOOTBALL_DATA_API_KEY is not configured");
+          const response = await fetch(`https://api.football-data.org/v4/matches?${params}`, {
+            headers: { "X-Auth-Token": footballDataKey }
+          });
+          if (!response.ok) throw new Error(`football-data.org HTTP ${response.status}`);
+          const payload = await response.json();
+          if (!Array.isArray(payload.matches)) {
+            throw new Error("football-data.org returned an invalid matches response");
+          }
+          return { dateFrom, dateTo, matches: payload.matches };
+        }
+      );
+      return json(result.payload, 200, {
+        "Cache-Control": "no-store",
+        "X-Provider-Data-Cache": result.cacheState
       });
-      if (!response.ok) {
-        return json({ error: `football-data.org HTTP ${response.status}` }, 502);
-      }
-
-      const payload = await response.json();
-      if (!Array.isArray(payload.matches)) {
-        return json({ error: "football-data.org returned an invalid matches response" }, 502);
-      }
-
-      const result = { dateFrom, dateTo, matches: payload.matches };
-      footballDataCache.set(cacheKey, {
-        expiresAt: Date.now() + FOOTBALL_DATA_CACHE_TTL_MS,
-        payload: result
-      });
-      return json(result, 200, { "Cache-Control": "public, max-age=10" });
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown network error";
       return json({ error: `football-data.org request failed: ${message}` }, 502);
@@ -402,9 +425,12 @@ deno.serve(async (request) => {
   }
 
   const apiKey = deno.env.get("API_FOOTBALL_KEY");
-  if (!apiKey) return json({ error: "API_FOOTBALL_KEY is not configured" }, 503);
+  if (!supabaseUrl || !serviceKey) return json({ error: "Provider cache service credentials are not configured" }, 503);
 
-  if (mode === "history-sync") return processHistorySync(apiKey);
+  if (mode === "history-sync") {
+    if (!apiKey) return json({ error: "API_FOOTBALL_KEY is not configured" }, 503);
+    return processHistorySync(apiKey);
+  }
 
   const date = url.searchParams.get("date") || new Date().toISOString().slice(0, 10);
   const today = new Date();
@@ -437,15 +463,27 @@ deno.serve(async (request) => {
     try {
       const leagueParams = new URLSearchParams({ season: String(season), search: competition });
       if (country) leagueParams.set("country", country);
-      const leaguesResponse = await fetch(
-        `https://v3.football.api-sports.io/leagues?${leagueParams.toString()}`,
-        { headers: { "x-apisports-key": apiKey } }
+      const leagueResult = await getOrFetchProviderData(
+        supabaseUrl,
+        serviceKey,
+        "api-football",
+        `history-leagues:${season}:${country.toLowerCase()}:${competition.toLowerCase()}`,
+        24 * 60 * 60 * 1000,
+        async () => {
+          if (!apiKey) throw new Error("API_FOOTBALL_KEY is not configured");
+          const response = await fetch(
+            `https://v3.football.api-sports.io/leagues?${leagueParams.toString()}`,
+            { headers: { "x-apisports-key": apiKey } }
+          );
+          if (!response.ok) throw new Error(`API-Football leagues HTTP ${response.status}`);
+          const payload = await response.json();
+          if (hasProviderErrors(payload.errors) || !Array.isArray(payload.response)) {
+            throw new Error("API-Football rejected the league search");
+          }
+          return payload;
+        }
       );
-      if (!leaguesResponse.ok) return json({ error: `API-Football leagues HTTP ${leaguesResponse.status}` }, 502);
-      const leaguesPayload = await leaguesResponse.json();
-      if (leaguesPayload.errors && Object.keys(leaguesPayload.errors).length > 0) {
-        return json({ error: "API-Football rejected the league search", details: leaguesPayload.errors }, 502);
-      }
+      const leaguesPayload = leagueResult.payload;
 
       const competitionSearch = competition.toLowerCase();
       const countrySearch = country.toLowerCase();
@@ -480,15 +518,27 @@ deno.serve(async (request) => {
         league: String(league.id),
         season: String(season)
       });
-      const fixturesResponse = await fetch(
-        `https://v3.football.api-sports.io/fixtures?${fixtureParams.toString()}`,
-        { headers: { "x-apisports-key": apiKey } }
+      const fixturesResult = await getOrFetchProviderData(
+        supabaseUrl,
+        serviceKey,
+        "api-football",
+        `history-fixtures:${league.id}:${season}`,
+        6 * 60 * 60 * 1000,
+        async () => {
+          if (!apiKey) throw new Error("API_FOOTBALL_KEY is not configured");
+          const response = await fetch(
+            `https://v3.football.api-sports.io/fixtures?${fixtureParams.toString()}`,
+            { headers: { "x-apisports-key": apiKey } }
+          );
+          if (!response.ok) throw new Error(`API-Football fixtures HTTP ${response.status}`);
+          const payload = await response.json();
+          if (hasProviderErrors(payload.errors) || !Array.isArray(payload.response)) {
+            throw new Error("API-Football rejected the fixture request");
+          }
+          return payload;
+        }
       );
-      if (!fixturesResponse.ok) return json({ error: `API-Football fixtures HTTP ${fixturesResponse.status}` }, 502);
-      const fixturesPayload = await fixturesResponse.json();
-      if (fixturesPayload.errors && Object.keys(fixturesPayload.errors).length > 0) {
-        return json({ error: "API-Football rejected the fixture request", details: fixturesPayload.errors }, 502);
-      }
+      const fixturesPayload = fixturesResult.payload;
 
       const responseRows = (fixturesPayload.response || []).filter((item: any) =>
         FINISHED_STATUSES.has(item.fixture?.status?.short)
@@ -521,20 +571,33 @@ deno.serve(async (request) => {
       to: todayDate,
       status: "FT"
     });
-    const finishedResponse = await fetch(
-      `https://v3.football.api-sports.io/fixtures?${finishedRangeParams.toString()}`,
-      { headers: { "x-apisports-key": apiKey } }
-    );
-    if (!finishedResponse.ok) {
-      return json({ error: `API-Football HTTP ${finishedResponse.status}` }, 502);
+    let finishedResult;
+    try {
+      finishedResult = await getOrFetchProviderData(
+        supabaseUrl,
+        serviceKey,
+        "api-football",
+        `finished:${finishedFromDate}:${todayDate}`,
+        60 * 60 * 1000,
+        async () => {
+          if (!apiKey) throw new Error("API_FOOTBALL_KEY is not configured");
+          const response = await fetch(
+            `https://v3.football.api-sports.io/fixtures?${finishedRangeParams.toString()}`,
+            { headers: { "x-apisports-key": apiKey } }
+          );
+          if (!response.ok) throw new Error(`API-Football HTTP ${response.status}`);
+          const payload = await response.json();
+          if (hasProviderErrors(payload.errors)) {
+            throw new Error("API-Football rejected the finished-fixtures request");
+          }
+          return payload;
+        }
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "unknown provider error";
+      return json({ error: `API-Football finished fixtures failed: ${message}` }, 502);
     }
-    const finishedPayload = await finishedResponse.json();
-    if (hasProviderErrors(finishedPayload.errors)) {
-      return json({
-        error: "API-Football rejected the finished-fixtures request",
-        details: finishedPayload.errors
-      }, 502);
-    }
+    const finishedPayload = finishedResult.payload;
     const finishedRows = (finishedPayload.response || []).filter((item: any) =>
       ["FT", "AET", "PEN", "AWD", "WO"].includes(item.fixture?.status?.short)
     );
@@ -545,21 +608,40 @@ deno.serve(async (request) => {
       results: finishedRows.length,
       paging: finishedPayload.paging || { current: 1, total: 1 },
       response: finishedRows
-    }, 200, { "Cache-Control": "no-store" });
+    }, 200, {
+      "Cache-Control": "no-store",
+      "X-Provider-Data-Cache": finishedResult.cacheState
+    });
   } else if (mode === "upcoming") {
     endpoint = `https://v3.football.api-sports.io/fixtures?date=${date}`;
   } else {
     endpoint = `https://v3.football.api-sports.io/fixtures?date=${encodeURIComponent(date)}`;
   }
 
-  const response = await fetch(endpoint, {
-    headers: { "x-apisports-key": apiKey }
-  });
-
-  if (!response.ok) {
-    return json({ error: `API-Football HTTP ${response.status}` }, 502);
+  const cacheTtlMs = mode === "leagues" || mode === "countries"
+    ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000;
+  let result;
+  try {
+    result = await getOrFetchProviderData(
+      supabaseUrl,
+      serviceKey,
+      "api-football",
+      `${mode}:${mode === "date" ? date : mode === "upcoming" ? date : "all"}`,
+      cacheTtlMs,
+      async () => {
+        if (!apiKey) throw new Error("API_FOOTBALL_KEY is not configured");
+        const response = await fetch(endpoint, { headers: { "x-apisports-key": apiKey } });
+        if (!response.ok) throw new Error(`API-Football HTTP ${response.status}`);
+        const payload = await response.json();
+        if (hasProviderErrors(payload.errors)) {
+          throw new Error("API-Football rejected the request");
+        }
+        return payload;
+      }
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unknown provider error";
+    return json({ error: `API-Football request failed: ${message}` }, 502);
   }
-
-  const payload = await response.json();
-  return json(payload);
+  return json(result.payload, 200, { "X-Provider-Data-Cache": result.cacheState });
 });

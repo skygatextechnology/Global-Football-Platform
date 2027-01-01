@@ -1,7 +1,7 @@
 import { APP_CONFIG } from "./config.js";
 import { dedupedFetch } from "./cache-service.js";
 import { getSupabaseClient } from "./supabase-client.js";
-import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=sportapi-v1";
+import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=persistent-provider-cache-v1";
 
 export const MATCH_STATUSES = [
   "scheduled",
