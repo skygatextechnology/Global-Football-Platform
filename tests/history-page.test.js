@@ -58,7 +58,7 @@ test("history dropdowns cascade, keep independent filters, and ignore stale opti
     competitions: { name_en: competition, countries: { name_en: country } },
     home_team: { name_en: home }, away_team: { name_en: away }
   });
-  let releaseSlow;
+  const releaseSlow = [];
   let delayYear = false;
   let sportApiFails = false;
   globalThis.fetch = async (input) => {
@@ -78,7 +78,7 @@ test("history dropdowns cascade, keep independent filters, and ignore stale opti
     if (url.includes("sportapi-feed")) {
       const params = new URL(url).searchParams;
       if (delayYear && Number(params.get("start")) === previousYear && previousYear !== currentYear) {
-        await new Promise((resolve) => { releaseSlow = resolve; });
+        await new Promise((resolve) => releaseSlow.push(resolve));
       }
       if (sportApiFails) return Response.json({ error: "Provider unavailable" }, { status: 503 });
       return Response.json({ matches: [] });
@@ -103,6 +103,18 @@ test("history dropdowns cascade, keep independent filters, and ignore stale opti
     assert.match(element("teamFilter").innerHTML, /Barcelona/);
 
     if (previousYear !== currentYear) {
+      element("yearFilter").value = String(previousYear);
+      await element("yearFilter").listeners.change();
+      assert.match(element("archiveResults").innerHTML, /Arsenal/);
+      assert.doesNotMatch(element("archiveResults").innerHTML, /Barcelona/);
+
+      element("yearFilter").value = String(currentYear);
+      await element("yearFilter").listeners.change();
+      assert.match(element("archiveResults").innerHTML, /Barcelona/);
+      assert.doesNotMatch(element("archiveResults").innerHTML, /Arsenal/);
+
+      element("yearFilter").value = "";
+      await element("yearFilter").listeners.change();
       element("teamFilter").value = "Arsenal";
       element("archiveFilters").listeners.submit({ preventDefault() {} });
       await waitFor(() => element("archiveResults").innerHTML.includes("Arsenal") &&
@@ -134,12 +146,12 @@ test("history dropdowns cascade, keep independent filters, and ignore stale opti
       delayYear = true;
       element("yearFilter").value = String(previousYear);
       const slow = element("yearFilter").listeners.change();
-      await waitFor(() => Boolean(releaseSlow));
+      await waitFor(() => releaseSlow.length === 2);
       element("yearFilter").value = String(currentYear);
       await element("yearFilter").listeners.change();
       assert.match(element("teamFilter").innerHTML, /Barcelona/);
       assert.doesNotMatch(element("teamFilter").innerHTML, /Arsenal/);
-      releaseSlow();
+      releaseSlow.splice(0).forEach((release) => release());
       await slow;
       assert.match(element("teamFilter").innerHTML, /Barcelona/);
       assert.doesNotMatch(element("teamFilter").innerHTML, /Arsenal/);

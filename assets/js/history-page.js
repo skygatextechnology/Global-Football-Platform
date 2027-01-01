@@ -256,7 +256,9 @@ async function bootstrap() {
     renderFilterOptions();
     renderOptionStatus();
   });
-  document.getElementById("yearFilter").addEventListener("change", loadFilterOptions);
+  document.getElementById("yearFilter").addEventListener("change", () =>
+    Promise.all([loadFilterOptions(), loadArchive()])
+  );
   for (const name of ["country", "competition", "team"]) {
     document.getElementById(`${name}Filter`).addEventListener("change", () => {
       updateCustomField(name);
