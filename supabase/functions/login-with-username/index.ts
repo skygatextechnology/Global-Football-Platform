@@ -30,11 +30,21 @@ function jsonResponse(data: unknown, status: number, origin: string | null) {
   });
 }
 
+function isAllowedOrigin(origin: string) {
+  if (allowedOrigins.has(origin)) return true;
+  try {
+    const url = new URL(origin);
+    return url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 function getAllowedResetRedirect(value: string | undefined) {
   if (!value) return null;
   try {
     const url = new URL(value);
-    return allowedOrigins.has(url.origin) && url.pathname.endsWith("/account.html") ? url : null;
+    return isAllowedOrigin(url.origin) && url.pathname.endsWith("/account.html") ? url : null;
   } catch {
     return null;
   }
@@ -72,7 +82,7 @@ async function lookupUserEmail(baseUrl: string, serviceKey: string, userId: stri
 
 Deno.serve(async (request) => {
   const origin = request.headers.get("origin");
-  if (origin && !allowedOrigins.has(origin)) {
+  if (origin && !isAllowedOrigin(origin)) {
     return jsonResponse({ error: "Origin is not allowed." }, 403, null);
   }
   if (request.method === "OPTIONS") {
