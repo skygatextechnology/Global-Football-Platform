@@ -1,7 +1,7 @@
 import { APP_CONFIG } from "./config.js?live-refresh-20s-v1";
 import { dedupedFetch } from "./cache-service.js";
 import { getSupabaseClient } from "./supabase-client.js";
-import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=live-refresh-20s-v1";
+import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=live-team-alias-dedup-v2";
 
 export const MATCH_STATUSES = [
   "scheduled",

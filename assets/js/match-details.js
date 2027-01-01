@@ -1,6 +1,6 @@
 import { APP_CONFIG } from "./config.js?live-refresh-20s-v1";
 import { initTheme, toggleTheme } from "./theme-service.js";
-import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=live-refresh-20s-v1";
+import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=live-team-alias-dedup-v2";
 import { fetchMatchDetails } from "./match-detail-service.js?v=persistent-provider-cache-v1";
 import { formatKickoffTime, formatMatchDate, formatScore } from "./utils.js";
 import { fetchSportScoreMatch } from "./sportscore-service.js?v=persistent-provider-cache-v1";

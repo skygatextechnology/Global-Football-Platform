@@ -233,6 +233,35 @@ test("merges provider copies of a fixture and fills missing scores", () => {
   assert.deepEqual(match.sources, ["football-data.org", "openligadb"]);
 });
 
+test("merges known Leeds name variants without merging distinct Dundee teams", () => {
+  const fixture = (id, source, home) => ({
+    id,
+    source,
+    country: "England",
+    competition: "Premier League",
+    home,
+    away: "Everton",
+    status: "live",
+    minute: "11'",
+    homeScore: 1,
+    awayScore: 0,
+    kickoffAt: "2027-01-01T20:00:00Z"
+  });
+  const leeds = mergeMatchSources(
+    [fixture("sportapi-1", "SportAPI", "Leeds United")],
+    [fixture("highlightly-1", "Highlightly", "Leeds")]
+  );
+  assert.equal(leeds.length, 1);
+  assert.equal(leeds[0].home, "Leeds United");
+  assert.deepEqual(leeds[0].sources, ["SportAPI", "Highlightly"]);
+
+  const dundee = mergeMatchSources(
+    [fixture("sportapi-2", "SportAPI", "Dundee United")],
+    [fixture("highlightly-2", "Highlightly", "Dundee")]
+  );
+  assert.equal(dundee.length, 2);
+});
+
 test("prefers scores from the match with the more advanced status", () => {
   const base = { home: "Home", away: "Away", kickoffAt: "2026-12-26T14:30:00Z" };
   const [match] = mergeMatchSources(

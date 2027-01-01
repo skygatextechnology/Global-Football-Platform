@@ -503,10 +503,19 @@ function normalizeMatchPart(value) {
     .replace(/[^a-z0-9]/g, "");
 }
 
+const MATCH_TEAM_ALIASES = new Map([
+  ["leedsunited", "leeds"]
+]);
+
+function normalizeMatchTeam(value) {
+  const normalized = normalizeMatchPart(value);
+  return MATCH_TEAM_ALIASES.get(normalized) || normalized;
+}
+
 function getMatchKey(match) {
   const date = match.kickoffAt?.slice(0, 10) || match.matchDate || "";
-  const home = normalizeMatchPart(match.home);
-  const away = normalizeMatchPart(match.away);
+  const home = normalizeMatchTeam(match.home);
+  const away = normalizeMatchTeam(match.away);
   return date && home && away ? `${date}|${home}|${away}` : `id:${match.id}`;
 }
 

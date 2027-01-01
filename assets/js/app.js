@@ -2,7 +2,7 @@ import { APP_CONFIG } from "./config.js?live-refresh-20s-v1";
 import { initializeHeaderAuth } from "./header-auth.js?v=dashboard-header-auth-v1";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
-import { fetchMatches, fetchUpcomingMatches, getUpcomingWindow, isUpcomingMatch, mergeMatchSources } from "./match-service.js?v=live-refresh-20s-v1";
+import { fetchMatches, fetchUpcomingMatches, getUpcomingWindow, isUpcomingMatch, mergeMatchSources } from "./match-service.js?v=live-team-alias-dedup-v2";
 import { subscribeToLiveMatchUpdates } from "./live-service.js?v=live-refresh-20s-v1";
 import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=featured-standings-panel-v1";
 import { getRouteParams, syncUrlParams } from "./router.js";
