@@ -1,8 +1,8 @@
-import { APP_CONFIG } from "./config.js";
+import { APP_CONFIG } from "./config.js?live-refresh-20s-v1";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
-import { fetchMatches, fetchUpcomingMatches, getUpcomingWindow, isUpcomingMatch, mergeMatchSources } from "./match-service.js?v=persistent-provider-cache-v1";
-import { subscribeToLiveMatchUpdates } from "./live-service.js?v=persistent-provider-cache-v1";
+import { fetchMatches, fetchUpcomingMatches, getUpcomingWindow, isUpcomingMatch, mergeMatchSources } from "./match-service.js?v=live-refresh-20s-v1";
+import { subscribeToLiveMatchUpdates } from "./live-service.js?v=live-refresh-20s-v1";
 import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=featured-standings-panel-v1";
 import { getRouteParams, syncUrlParams } from "./router.js";
 import { fetchStandingsForLeague } from "./standings-service.js?v=persistent-provider-cache-v1";

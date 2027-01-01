@@ -1,4 +1,4 @@
-import { APP_CONFIG } from "./config.js";
+import { APP_CONFIG } from "./config.js?live-refresh-20s-v1";
 import { getSupabaseClient } from "./supabase-client.js";
 import { dedupedFetch } from "./cache-service.js";
 import { fetchOpenFootballHistoryYear } from "./history-service.js?v=persistent-provider-cache-v1";
@@ -384,6 +384,26 @@ async function fetchApiFootballMatches(date) {
   return data;
 }
 
+export async function fetchApiFootballLiveMatches() {
+  const { data } = await dedupedFetch(
+    "api_football_live_matches",
+    async () => {
+      const query = new URLSearchParams({ mode: "live" });
+      const response = await fetch(`${SUPABASE_FUNCTIONS_URL}?${query}`, {
+        cache: "no-store",
+        headers: {
+          Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+          apikey: SUPABASE_PUBLISHABLE_KEY
+        }
+      });
+      if (!response.ok) throw new Error(`API-Football live proxy HTTP ${response.status}`);
+      return normalizeApiFootballMatches(await response.json());
+    },
+    APP_CONFIG.liveRefreshIntervalMs
+  );
+  return data;
+}
+
 function normalizeOpenLigaMatches(rows) {
   return rows.map((match) => {
     const result = match.matchResults?.find((item) => item.resultName === "Endergebnis") ||
@@ -655,7 +675,7 @@ export const DEMO_MATCHES = [
   }
 ];
 
-export async function fetchMatches({ date } = {}) {
+export async function fetchMatches({ date, includeLive = false } = {}) {
   const providers = [
     {
       name: "API-Football",
@@ -664,6 +684,16 @@ export async function fetchMatches({ date } = {}) {
         () => fetchApiFootballMatches(date),
         APP_CONFIG.apiFootballRefreshIntervalMs
       )
+    },
+    {
+      name: "API-Football Live",
+      fetch: () => includeLive && !date
+        ? fetchProviderWithCooldown(
+          "API-Football Live",
+          fetchApiFootballLiveMatches,
+          APP_CONFIG.liveRefreshIntervalMs
+        )
+        : Promise.resolve([])
     },
     {
       name: "football-data.org",

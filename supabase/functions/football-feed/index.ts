@@ -619,7 +619,8 @@ deno.serve(async (request) => {
   }
 
   const cacheTtlMs = mode === "leagues" || mode === "countries"
-    ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000;
+    ? 24 * 60 * 60 * 1000
+    : mode === "live" ? 20_000 : 60 * 60 * 1000;
   let result;
   try {
     result = await getOrFetchProviderData(

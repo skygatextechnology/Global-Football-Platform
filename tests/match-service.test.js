@@ -6,10 +6,39 @@ import {
   getUpcomingWindow,
   isUpcomingMatch,
   fetchUpcomingMatches,
+  fetchApiFootballLiveMatches,
   mergeMatchSources,
   normalizeEspnMatches,
   normalizeFootballDataMatches
 } from "../assets/js/match-service.js";
+
+test("loads current API-Football live fixtures from the live endpoint", async () => {
+  const originalFetch = globalThis.fetch;
+  let requestUrl;
+  globalThis.fetch = async (input) => {
+    requestUrl = new URL(input);
+    return new Response(JSON.stringify({
+      response: [{
+        fixture: { id: 42, date: "2041-01-02T18:00:00Z", status: { short: "1H", elapsed: 31 } },
+        league: { name: "Premier League", country: "England" },
+        teams: { home: { name: "Arsenal" }, away: { name: "Liverpool" } },
+        goals: { home: 2, away: 1 }
+      }]
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const matches = await fetchApiFootballLiveMatches();
+    assert.equal(requestUrl.searchParams.get("mode"), "live");
+    assert.equal(matches.length, 1);
+    assert.equal(matches[0].id, "api-football-42");
+    assert.equal(matches[0].status, "live");
+    assert.equal(matches[0].minute, "31'");
+    assert.equal(matches[0].homeScore, 2);
+    assert.equal(matches[0].awayScore, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 
 test("upcoming matches are limited to the next seven days across a year boundary", () => {
   const window = getUpcomingWindow(new Date("2026-12-30T12:30:00Z"));

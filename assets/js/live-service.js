@@ -1,7 +1,7 @@
-import { APP_CONFIG } from "./config.js";
+import { APP_CONFIG } from "./config.js?live-refresh-20s-v1";
 import { dedupedFetch } from "./cache-service.js";
 import { getSupabaseClient } from "./supabase-client.js";
-import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=persistent-provider-cache-v1";
+import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=live-refresh-20s-v1";
 
 export const MATCH_STATUSES = [
   "scheduled",
@@ -63,7 +63,7 @@ export async function fetchLiveMatches({ ttlMs = APP_CONFIG.liveRefreshIntervalM
     "live_matches_feed",
     async () => {
       try {
-        const result = await fetchMatches();
+        const result = await fetchMatches({ includeLive: true });
         const liveMatches = result.matches
           .filter((match) => isLiveStatus(match.status))
           .map((match) => ({

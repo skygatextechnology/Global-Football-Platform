@@ -1,11 +1,11 @@
-import { APP_CONFIG } from "./config.js";
+import { APP_CONFIG } from "./config.js?live-refresh-20s-v1";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
 import {
   fetchLiveMatches,
   isLiveStatus,
   subscribeToLiveMatchUpdates
-} from "./live-service.js?v=persistent-provider-cache-v1";
+} from "./live-service.js?v=live-refresh-20s-v1";
 import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=sportapi-v1";
 
 let liveMatches = [];
