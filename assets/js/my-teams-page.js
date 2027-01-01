@@ -11,6 +11,7 @@ import { loadClubDirectory, safeTeamLogoUrl } from "./history-team-images.js?v=m
 import { MAX_FAVORITES, readFavorites, saveFavorites, splitTeamMatches } from "./favorites-service.js?v=my-teams-v2";
 import { fetchPremierLeagueStandings } from "./standings-service.js?v=persistent-provider-cache-v1";
 import { dedupedFetch } from "./cache-service.js";
+import { buildDecades, fetchHistoricalRecords } from "./history-service.js";
 
 let favorites = [];
 let selectedSlug = "";
@@ -23,6 +24,9 @@ let storageAvailable = true;
 let searchRequest = 0;
 let profileRequest = 0;
 let teamDirectory = null;
+let historyRequest = 0;
+let historyDecade = "";
+let teamHistory = null;
 
 const text = (key, fallback) => escapeHtml(t(key, fallback));
 
@@ -80,10 +84,15 @@ function renderFavorites() {
   ).join("");
 }
 
-function matchSection(title, matches, empty) {
+function matchList(matches, empty, dateOnly = false) {
   const lang = document.documentElement.lang || "en";
   const items = matches.slice(0, 10).map((match) => {
-    const date = `${formatMatchDate(match.kickoffAt, lang)} · ${formatKickoffTime(match.kickoffAt, lang)}`;
+    const historyDate = dateOnly && /^\d{4}-\d{2}-\d{2}$/.test(match.matchDate || "")
+      ? `${match.matchDate}T12:00:00`
+      : match.matchDate;
+    const date = dateOnly
+      ? formatMatchDate(historyDate, lang)
+      : `${formatMatchDate(match.kickoffAt, lang)} · ${formatKickoffTime(match.kickoffAt, lang)}`;
     const location = match.country ? `${getLocalizedCountryName(match.country, lang)} — ` : "";
     return `<div class="match-card">
       <div class="match-status"><span>${escapeHtml(date)}</span><span>${escapeHtml(`${location}${getLocalizedCompetitionName(match.competition, lang)}`)}</span></div>
@@ -93,9 +102,86 @@ function matchSection(title, matches, empty) {
       <div class="match-actions"><a class="btn" href="./pages/match/index.html?id=${encodeURIComponent(match.id)}">${text("btn_details", "Details")}</a></div>
     </div>`;
   }).join("");
-  return `<section class="my-teams-section"><h3>${title}</h3>${items
-    ? `<div class="league-group">${items}</div>`
-    : `<div class="panel">${empty}</div>`}</section>`;
+  return items ? `<div class="league-group">${items}</div>` : `<div class="panel">${empty}</div>`;
+}
+
+function matchSection(title, matches, empty, dateOnly = false) {
+  return `<section class="my-teams-section"><h3>${title}</h3>${matchList(matches, empty, dateOnly)}</section>`;
+}
+
+function historyTeamName(record, side) {
+  const team = record[side];
+  return typeof team === "string" ? team : team?.name_en || "";
+}
+
+function historicalMatch(record) {
+  const score = Array.isArray(record.match_scores) ? record.match_scores[0] || {} : {};
+  return {
+    id: record.id,
+    matchDate: record.match_date,
+    status: record.status,
+    country: record.competitions?.countries?.name_en || "",
+    competition: record.competitions?.name_en || "",
+    home: historyTeamName(record, "home_team"),
+    away: historyTeamName(record, "away_team"),
+    homeScore: score.home_fulltime ?? null,
+    awayScore: score.away_fulltime ?? null
+  };
+}
+
+function matchIdentity(match) {
+  return [
+    (match.matchDate || match.kickoffAt || "").slice(0, 10),
+    normalizeClubName(match.home || ""),
+    normalizeClubName(match.away || "")
+  ].join("|");
+}
+
+function historySection(matches) {
+  const decades = buildDecades();
+  const currentDecade = decades[decades.length - 1]?.label || "";
+  if (!historyDecade || !decades.some((decade) => decade.label === historyDecade)) {
+    historyDecade = currentDecade;
+  }
+  const currentHistory = teamHistory?.slug === selectedSlug && teamHistory.decade === historyDecade
+    ? teamHistory
+    : null;
+  const options = decades.slice().reverse().map((decade) =>
+    `<option value="${escapeHtml(decade.label)}" ${decade.label === historyDecade ? "selected" : ""}>${escapeHtml(
+      decade.label.split("–").map((year) => formatNumber(Number(year), document.documentElement.lang)).join("–")
+    )}</option>`
+  ).join("");
+  const status = currentHistory?.status === "loading"
+    ? text("my_teams_history_loading", "Loading archived matches...")
+    : currentHistory?.status === "error"
+      ? text("my_teams_history_failed", "Team history couldn't be loaded. Please try again.")
+      : currentHistory?.status === "success"
+        ? matches.length
+          ? escapeHtml(t("my_teams_history_count", "Showing {count} archived matches for {period}.")
+            .replace("{count}", formatNumber(matches.length, document.documentElement.lang))
+            .replace("{period}", historyDecade.split("–")
+              .map((year) => formatNumber(Number(year), document.documentElement.lang)).join("–")))
+          : text("my_teams_history_empty", "No archived matches found for this team in this period.")
+        : text("my_teams_history_prompt", "Choose a period to view archived matches for this team.");
+  const buttonDisabled = currentHistory?.status === "loading" ? "disabled" : "";
+  const results = currentHistory?.status === "success"
+    ? `<div class="my-teams-history-results">${matchList(
+      matches,
+      text("my_teams_history_empty", "No archived matches found for this team in this period."),
+      true
+    )}</div>`
+    : "";
+  return `<section class="my-teams-section my-teams-history">
+    <h3>${text("my_teams_history", "Historical matches")}</h3>
+    <form id="teamHistoryForm" class="my-teams-history-form">
+      <label for="teamHistoryDecade"><span>${text("my_teams_history_period", "History period")}</span>
+        <select id="teamHistoryDecade" class="search-input">${options}</select>
+      </label>
+      <button class="btn btn-primary" type="submit" ${buttonDisabled}>${text("my_teams_load_history", "Load history")}</button>
+    </form>
+    <p class="my-teams-note" role="status">${status}</p>
+    ${results}
+  </section>`;
 }
 
 function renderProfile() {
@@ -111,6 +197,15 @@ function renderProfile() {
   const { team, matches, squad } = profile;
   const squadOpen = container.querySelector?.(".my-teams-squad")?.open;
   const groups = splitTeamMatches(matches);
+  const liveEmpty = text("my_teams_no_live", "No live matches right now.");
+  const recentMatches = groups.recent;
+  const recentIdentities = new Set(recentMatches.map(matchIdentity));
+  const historicalTeamKey = normalizeClubName(team.name);
+  const historyMatches = (teamHistory?.slug === selectedSlug && teamHistory.decade === historyDecade
+    ? teamHistory.matches
+    : []).filter((match) =>
+    normalizeClubName(match.home) === historicalTeamKey || normalizeClubName(match.away) === historicalTeamKey
+  ).filter((match) => !recentIdentities.has(matchIdentity(match)));
   const squadItems = squad.map((player) =>
     `<li>${escapeHtml(player.name)}${player.position ? ` — ${escapeHtml(player.position)}` : ""}</li>`
   ).join("");
@@ -123,9 +218,10 @@ function renderProfile() {
     ${standing ? `<p class="panel">${text("my_teams_standing", "Premier League standing")}: #${formatNumber(standing.position, document.documentElement.lang)} · ${text("standings_played", "P")}: ${formatNumber(standing.played, document.documentElement.lang)} · ${text("standings_points", "Pts")}: ${formatNumber(standing.points, document.documentElement.lang)}</p>` : ""}
     ${standingError ? `<p class="my-teams-note">${text("my_teams_standings_partial", "Standings are unavailable or delayed.")}</p>` : ""}
     <p class="my-teams-note">${escapeHtml(profileStatus || t("my_teams_coverage", "SportScore supplies up to 50 team matches. Coverage and updates may vary."))}</p>
-    ${groups.live.length ? matchSection(text("filter_live", "Live Now"), groups.live, "") : ""}
+    ${matchSection(text("my_teams_live", "Live matches"), groups.live, liveEmpty)}
     ${matchSection(text("filter_upcoming", "Upcoming"), groups.upcoming, text("my_teams_no_upcoming", "No upcoming matches available."))}
-    ${matchSection(text("my_teams_recent", "Recent results"), groups.recent, text("my_teams_no_results", "No recent results available."))}
+    ${matchSection(text("my_teams_finished", "Finished matches"), groups.recent, text("my_teams_no_results", "No recent results available."))}
+    ${historySection(historyMatches)}
     <details class="panel my-teams-squad" ${squadOpen ? "open" : ""}><summary>${text("my_teams_squad", "Squad")}</summary>
       ${squadItems ? `<ul>${squadItems}</ul>` : `<p class="my-teams-note">${text("my_teams_no_squad", "Squad information is unavailable.")}</p>`}
     </details>
@@ -219,6 +315,10 @@ function updateFavorites(next) {
 }
 
 async function loadTeam(slug, refresh = false) {
+  if (selectedSlug !== slug) {
+    historyRequest += 1;
+    teamHistory = null;
+  }
   if (slug.startsWith("local-")) {
     const team = favorites.find((favorite) => favorite.slug === slug);
     if (!team) return;
@@ -276,6 +376,31 @@ async function loadTeam(slug, refresh = false) {
   renderProfile();
 }
 
+async function loadTeamHistory() {
+  if (!profile || !selectedSlug || !historyDecade) return;
+  const request = ++historyRequest;
+  const slug = selectedSlug;
+  const decade = historyDecade;
+  const teamName = profile.team.name;
+  teamHistory = { slug, decade, status: "loading", matches: [] };
+  renderProfile();
+  try {
+    const result = await fetchHistoricalRecords({ decade, team: teamName });
+    if (request !== historyRequest || selectedSlug !== slug || historyDecade !== decade) return;
+    const teamKey = normalizeClubName(teamName);
+    const recentIdentities = new Set(splitTeamMatches(profile.matches).recent.map(matchIdentity));
+    const matches = result.records.map(historicalMatch)
+      .filter((match) => normalizeClubName(match.home) === teamKey || normalizeClubName(match.away) === teamKey)
+      .filter((match) => !recentIdentities.has(matchIdentity(match)));
+    teamHistory = { slug, decade, status: "success", matches };
+  } catch (error) {
+    if (request !== historyRequest || selectedSlug !== slug || historyDecade !== decade) return;
+    console.error("Unable to load historical team matches:", error);
+    teamHistory = { slug, decade, status: "error", matches: [] };
+  }
+  renderProfile();
+}
+
 async function bootstrap() {
   const language = document.getElementById("languageSelect");
   document.getElementById("teamCountry").disabled = true;
@@ -288,7 +413,7 @@ async function bootstrap() {
     storageError(error);
   }
   const [languageResult, directoryResult] = await Promise.allSettled([
-    loadLanguage(language.value, { version: "my-teams-v1" }),
+    loadLanguage(language.value, { version: "my-teams-history-v1" }),
     loadClubDirectory()
   ]);
   if (languageResult.status === "rejected") throw languageResult.reason;
@@ -313,7 +438,7 @@ async function bootstrap() {
 
   document.getElementById("themeToggleBtn").addEventListener("click", toggleTheme);
   language.addEventListener("change", async () => {
-    await loadLanguage(language.value, { version: "my-teams-v1" });
+    await loadLanguage(language.value, { version: "my-teams-history-v1" });
     renderCountryOptions();
     renderFavorites();
     renderSearch();
@@ -427,6 +552,18 @@ async function bootstrap() {
     renderFavorites();
     renderProfile();
     if (favorites.length) loadTeam(favorites[0].slug);
+  });
+  document.getElementById("teamContent").addEventListener("change", (event) => {
+    if (event.target.id !== "teamHistoryDecade") return;
+    historyDecade = event.target.value;
+    historyRequest += 1;
+    teamHistory = null;
+    renderProfile();
+  });
+  document.getElementById("teamContent").addEventListener("submit", (event) => {
+    if (event.target.id !== "teamHistoryForm") return;
+    event.preventDefault();
+    loadTeamHistory();
   });
   document.addEventListener("error", (event) => {
     if (event.target instanceof HTMLImageElement && event.target.classList.contains("team-image")) event.target.hidden = true;

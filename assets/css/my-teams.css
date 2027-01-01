@@ -23,6 +23,11 @@
 .my-teams-profile-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .my-teams-section h3 { font-size: 1rem; margin-bottom: 8px; }
 .my-teams-section .panel { color: var(--text-secondary); }
+.my-teams-history-form { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.my-teams-history-form label { display: grid; gap: 5px; font-size: .875rem; }
+.my-teams-history-form select { min-width: 150px; }
+.my-teams-history-form button { min-height: 42px; }
+.my-teams-history-results { margin-top: 12px; }
 .my-teams-squad { padding: 16px; }
 .my-teams-squad summary { cursor: pointer; font-weight: 700; }
 .my-teams-squad ul { padding-inline-start: 20px; margin-top: 10px; columns: 2; }
@@ -32,6 +37,8 @@
   .my-teams-page { padding-block: 18px; }
   .my-teams-page h1 { font-size: 1.4rem; }
   .my-teams-search-form { grid-template-columns: 1fr; }
+  .my-teams-history-form { align-items: stretch; flex-direction: column; }
+  .my-teams-history-form select, .my-teams-history-form button { width: 100%; }
   .my-teams-profile { align-items: flex-start; flex-wrap: wrap; }
   .my-teams-squad ul { columns: 1; }
 }

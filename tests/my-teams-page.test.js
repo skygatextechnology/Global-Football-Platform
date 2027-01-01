@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { APP_CONFIG } from "../assets/js/config.js";
 
 test("searches, saves, displays and removes a favorite team", async () => {
   const originals = {
     document: globalThis.document,
     localStorage: globalThis.localStorage,
     fetch: globalThis.fetch,
-    setInterval: globalThis.setInterval
+    setInterval: globalThis.setInterval,
+    supabaseAnonKey: APP_CONFIG.supabaseAnonKey
   };
   const values = new Map();
   const elements = new Map();
@@ -88,6 +90,23 @@ test("searches, saves, displays and removes a favorite team", async () => {
     if (requestUrl.pathname === "/functions/v1/provider-data-feed" &&
         requestUrl.searchParams.get("provider") === "openligadb") return { ok: true, json: async () =>
       [{ teamName: "Arsenal", matches: 10, points: 20 }] };
+    if (requestUrl.pathname === "/functions/v1/sportapi-feed") return { ok: true, json: async () => ({
+      matches: [{
+        id: "history-arsenal-everton",
+        matchDate: new Date().toISOString().slice(0, 10),
+        status: "finished",
+        country: "England",
+        competition: "Example League",
+        home: "Arsenal",
+        away: "Everton",
+        homeScore: 2,
+        awayScore: 1
+      }],
+      truncated: false
+    }) };
+    if (url.includes("global-history/index.json") || url.includes("openliga-history/index.json")) {
+      return { ok: true, json: async () => ({ years: [] }) };
+    }
     throw new Error(`Unexpected request: ${url}`);
   };
   try {
@@ -139,6 +158,8 @@ test("searches, saves, displays and removes a favorite team", async () => {
     assert.equal(JSON.parse(values.get("gfp_favorite_teams"))[0].slug, "arsenal");
     assert.equal(JSON.parse(values.get("gfp_favorite_teams"))[0].country, "England");
     assert.match(element("teamContent").innerHTML, /Sample opponent/);
+    assert.match(element("teamContent").innerHTML, /Live matches/);
+    assert.match(element("teamContent").innerHTML, /Finished matches/);
     assert.match(element("teamContent").innerHTML, /Example Player/);
     assert.match(element("teamContent").innerHTML, /Premier League standing/);
     element("teamClub").value = "Manchester City";
@@ -176,8 +197,21 @@ test("searches, saves, displays and removes a favorite team", async () => {
     element("teamCountry").value = "Egypt";
     element("teamCountry").listeners.change();
     assert.match(element("teamClub").innerHTML, /الأهلي/);
+    APP_CONFIG.supabaseAnonKey = "";
+    element("teamContent").listeners.submit({
+      preventDefault() {},
+      target: { id: "teamHistoryForm" }
+    });
+    for (let attempt = 0; attempt < 100 && !element("teamContent").innerHTML.includes("Everton"); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.match(element("teamContent").innerHTML, /history-arsenal-everton/);
+    assert.match(element("teamContent").innerHTML, /Historical matches/);
+    assert.match(element("teamContent").innerHTML, /Showing ١ archived matches for [٠-٩]{4}–[٠-٩]{4}/);
   } finally {
+    APP_CONFIG.supabaseAnonKey = originals.supabaseAnonKey;
     for (const [name, value] of Object.entries(originals)) {
+      if (name === "supabaseAnonKey") continue;
       if (value === undefined) delete globalThis[name];
       else globalThis[name] = value;
     }
