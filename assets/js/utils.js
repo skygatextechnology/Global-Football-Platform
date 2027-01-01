@@ -19,11 +19,17 @@ export function formatMatchDate(isoString, locale = "en") {
   }).format(date);
 }
 
-export function formatScore(homeScore, awayScore, status) {
+export function formatScore(homeScore, awayScore, status, locale = "en") {
   if (homeScore === null || homeScore === undefined || awayScore === null || awayScore === undefined) {
-    return status === "upcoming" || status === "scheduled" ? "vs" : "–";
+    return status === "upcoming" || status === "scheduled" ? (locale === "ar" ? "ضد" : "vs") : "–";
   }
-  return `${homeScore} - ${awayScore}`;
+  const format = (score) => {
+    const numericScore = Number(score);
+    return locale === "ar" && Number.isFinite(numericScore)
+      ? new Intl.NumberFormat("ar-u-nu-arab", { useGrouping: false }).format(numericScore)
+      : String(score);
+  };
+  return `${format(homeScore)} - ${format(awayScore)}`;
 }
 
 export function groupMatchesByCompetition(matches = []) {

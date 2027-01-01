@@ -19,9 +19,14 @@ const ARABIC_CLUB_NAMES = new Map([
   ["baladiyat el mahalla", "بلدية المحلة"],
   ["barcelona", "برشلونة"],
   ["bayern munich", "بايرن ميونخ"],
+  ["blackburn rovers", "بلاكبيرن روفرز"],
+  ["birmingham city", "برمنغهام سيتي"],
+  ["bristol city", "بريستول سيتي"],
+  ["burnley", "بيرنلي"],
   ["borussia dortmund", "بوروسيا دورتموند"],
   ["ceramica cleopatra", "سيراميكا كليوباترا"],
   ["chelsea", "تشيلسي"],
+  ["derby county", "ديربي كاونتي"],
   ["el dakhleya", "الداخلية"],
   ["el daklyeh", "الداخلية"],
   ["el gouna", "الجونة"],
@@ -36,20 +41,26 @@ const ARABIC_CLUB_NAMES = new Map([
   ["liverpool", "ليفربول"],
   ["manchester city", "مانشستر سيتي"],
   ["manchester united", "مانشستر يونايتد"],
+  ["middlesbrough", "ميدلسبره"],
   ["modern sport", "مودرن سبورت"],
   ["national bank", "البنك الأهلي المصري"],
   ["national bank of egypt", "البنك الأهلي المصري"],
+  ["norwich city", "نوريتش سيتي"],
   ["paris saint germain", "باريس سان جيرمان"],
+  ["portsmouth", "بورتسموث"],
+  ["preston north end", "بريستون نورث إند"],
   ["petrojet", "بتروجيت"],
   ["pharco", "فاركو"],
   ["pyramids", "بيراميدز"],
   ["real madrid", "ريال مدريد"],
   ["smouha", "سموحة"],
+  ["sheffield united", "شيفيلد يونايتد"],
   ["talaea el gaish", "طلائع الجيش"],
   ["telecom egypt", "نادي المصرية للاتصالات"],
   ["telephonat beni suef", "تليفونات بني سويف"],
   ["tottenham hotspur", "توتنهام هوتسبير"],
   ["wadi degla", "وادي دجلة"],
+  ["west ham united", "وست هام يونايتد"],
   ["zed", "زد"],
   ["zamalek", "الزمالك"]
 ]);
@@ -138,6 +149,23 @@ const ARABIC_COUNTRY_NAMES = new Map(Object.entries({
   international: "دولي"
 }));
 
+const ARABIC_COMPETITION_NAMES = new Map(Object.entries({
+  "afc champions league": "دوري أبطال آسيا",
+  "caf africa cup of nations": "كأس الأمم الأفريقية",
+  championship: "دوري البطولة الإنجليزية",
+  "chinese super league": "الدوري الصيني الممتاز",
+  "english premier league": "الدوري الإنجليزي الممتاز",
+  "fa cup": "كأس الاتحاد الإنجليزي",
+  "fifa club world cup": "كأس العالم للأندية",
+  "fifa world cup": "كأس العالم",
+  "la liga": "الدوري الإسباني",
+  "ligue 1": "الدوري الفرنسي",
+  "premier league": "الدوري الإنجليزي الممتاز",
+  "saudi pro league": "دوري روشن السعودي",
+  "serie a": "الدوري الإيطالي",
+  "uefa champions league": "دوري أبطال أوروبا"
+}));
+
 const SUFFIXES = new Set(["afc", "cf", "club", "fc", "football", "sc", "sporting"]);
 const DIGRAPHS = [
   ["ch", "تش"], ["sh", "ش"], ["th", "ث"], ["kh", "خ"], ["gh", "غ"],
@@ -192,12 +220,16 @@ function transliterateWord(word) {
   return output;
 }
 
+function transliterateName(name) {
+  return name.split(" ").map(transliterateWord).join(" ");
+}
+
 export function getLocalizedTeamName(name, language = "en") {
   if (language !== "ar") return name;
   const normalized = normalizeName(name);
   if (!normalized) return name;
   return ARABIC_CLUB_NAMES.get(normalized) ||
-    normalized.split(" ").map(transliterateWord).join(" ");
+    transliterateName(normalized);
 }
 
 export function getLocalizedCountryName(name, language = "en") {
@@ -208,5 +240,12 @@ export function getLocalizedCountryName(name, language = "en") {
   if (curated) return curated;
   const regionCode = countryRegionCodes.get(normalized);
   if (regionCode && arabicRegionNames) return arabicRegionNames.of(regionCode);
-  return normalized.split(" ").map(transliterateWord).join(" ");
+  return transliterateName(normalized);
+}
+
+export function getLocalizedCompetitionName(name, language = "en") {
+  if (language !== "ar" || !name) return name;
+  const normalized = normalizeName(name);
+  if (!normalized) return name;
+  return ARABIC_COMPETITION_NAMES.get(normalized) || transliterateName(normalized);
 }

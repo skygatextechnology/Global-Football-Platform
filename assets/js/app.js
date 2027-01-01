@@ -4,12 +4,12 @@ import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
 import { fetchMatches, fetchUpcomingMatches, getUpcomingWindow, isUpcomingMatch, mergeMatchSources } from "./match-service.js?v=live-team-alias-dedup-v2";
 import { subscribeToLiveMatchUpdates } from "./live-service.js?v=live-refresh-20s-v1";
-import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=featured-standings-panel-v1";
+import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=arabic-match-results-v1";
 import { getRouteParams, syncUrlParams } from "./router.js";
 import { fetchStandingsForLeague } from "./standings-service.js?v=persistent-provider-cache-v1";
 import { fetchLeagueDirectory } from "./league-directory-service.js?v=world-league-directory-v1";
 import { advanceTeamImageFallback, buildMatchBadgeIndex, getTeamImageUrl, getTeamImageUrls, loadTeamBadgeDirectory } from "./history-team-images.js?v=provider-badges-v1";
-import { getLocalizedCountryName, getLocalizedTeamName } from "./team-name-localization.js?v=my-teams-v6";
+import { getLocalizedCompetitionName, getLocalizedCountryName, getLocalizedTeamName } from "./team-name-localization.js?v=arabic-match-results-v1";
 import { fetchSportScoreMatches } from "./sportscore-service.js?v=persistent-provider-cache-v1";
 import { fetchHighlightlyMatches } from "./highlightly-service.js?v=highlightly-v1";
 
@@ -303,7 +303,9 @@ function renderMatches() {
     const isEmptyRegion = selectedConfederation !== "all" || Boolean(selectedCountry);
     const message = currentFilter === "upcoming" && upcomingLoading
       ? t("upcoming_loading", "Loading additional fixtures...")
-      : isEmptyRegion ? "No data available." : "No matches found.";
+      : isEmptyRegion
+        ? t("matches_empty_region", "No data available.")
+        : t("matches_empty", "No matches found.");
     container.innerHTML = `<div class="panel" style="text-align:center;color:var(--text-secondary);">${escapeHtml(message)}</div>`;
     return;
   }
@@ -315,7 +317,7 @@ function renderMatches() {
       const separator = groupTitle.indexOf(" — ");
       const localizedGroupTitle = separator === -1
         ? groupTitle
-        : `${getLocalizedCountryName(groupTitle.slice(0, separator), lang)} — ${groupTitle.slice(separator + 3)}`;
+        : `${getLocalizedCountryName(groupTitle.slice(0, separator), lang)} — ${getLocalizedCompetitionName(groupTitle.slice(separator + 3), lang)}`;
       return `
       <div class="league-group">
         <div class="league-header">
@@ -333,7 +335,7 @@ function renderMatches() {
             const matchDateTime = kickoffDate
               ? `${kickoffDate}${kickoffLabel ? ` · ${kickoffLabel}` : ""}`
               : kickoffLabel || "--:--";
-            const scoreText = formatScore(m.homeScore, m.awayScore, m.status);
+            const scoreText = formatScore(m.homeScore, m.awayScore, m.status, lang);
             const detailDate = m.id.startsWith("highlightly-") && m.kickoffAt
               ? `&amp;date=${encodeURIComponent(m.kickoffAt.slice(0, 10))}` : "";
             return `
@@ -633,7 +635,7 @@ async function bootstrap() {
   const initialLang = getSavedLanguage(APP_CONFIG.defaultLanguage);
   if (langSelect) langSelect.value = initialLang;
 
-  await loadLanguage(initialLang, { version: "worldwide-standings-v1" });
+  await loadLanguage(initialLang, { version: "arabic-match-results-v1" });
   renderCountryPickers();
   renderCurrentDate();
   renderStandingsDirectory();
@@ -645,7 +647,7 @@ async function bootstrap() {
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
 
   langSelect?.addEventListener("change", async (e) => {
-    await loadLanguage(e.target.value, { version: "worldwide-standings-v1" });
+    await loadLanguage(e.target.value, { version: "arabic-match-results-v1" });
     renderCountryPickers();
     renderCurrentDate();
     renderMatches();

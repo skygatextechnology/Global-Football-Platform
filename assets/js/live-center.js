@@ -6,7 +6,8 @@ import {
   isLiveStatus,
   subscribeToLiveMatchUpdates
 } from "./live-service.js?v=live-refresh-20s-v1";
-import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=sportapi-v1";
+import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=arabic-match-results-v1";
+import { getLocalizedCompetitionName, getLocalizedCountryName, getLocalizedTeamName } from "./team-name-localization.js?v=arabic-match-results-v1";
 
 let liveMatches = [];
 let selectedCategory = "all";
@@ -38,6 +39,7 @@ function renderBanner(meta) {
 function renderLiveFeed() {
   const container = document.getElementById("liveMatchesContainer");
   if (!container) return;
+  const lang = document.documentElement.lang || "en";
 
   const filtered = liveMatches.filter((m) => {
     if (selectedCategory === "all") return true;
@@ -45,43 +47,52 @@ function renderLiveFeed() {
   });
 
   if (filtered.length === 0) {
-    container.innerHTML = `<div class="panel" style="text-align:center;color:var(--text-secondary);">No live matches in this category right now.</div>`;
+    container.innerHTML = `<div class="panel" style="text-align:center;color:var(--text-secondary);">${t("live_empty", "No live matches in this category right now.")}</div>`;
     return;
   }
 
   const grouped = groupMatchesByCompetition(filtered);
   container.innerHTML = Object.entries(grouped)
-    .map(
-      ([groupTitle, matches]) => `
+    .map(([groupTitle, matches]) => {
+      const separator = groupTitle.indexOf(" — ");
+      const localizedGroupTitle = separator === -1
+        ? groupTitle
+        : `${getLocalizedCountryName(groupTitle.slice(0, separator), lang)} — ${getLocalizedCompetitionName(groupTitle.slice(separator + 3), lang)}`;
+      return `
       <div class="league-group">
         <div class="league-header">
-          <span>${escapeHtml(groupTitle)}</span>
+          <span>${escapeHtml(localizedGroupTitle)}</span>
           <span>${matches.length}</span>
         </div>
         ${matches
           .map((m) => {
             const live = isLiveStatus(m.status);
-            const score = formatScore(m.homeScore, m.awayScore, m.status);
-            const kickoffDate = m.kickoffAt ? formatMatchDate(m.kickoffAt) : "";
-            const kickoffTime = m.kickoffAt ? formatKickoffTime(m.kickoffAt) : m.time || "--:--";
+            const score = formatScore(m.homeScore, m.awayScore, m.status, lang);
+            const kickoffDate = m.kickoffAt ? formatMatchDate(m.kickoffAt, lang) : "";
+            const kickoffTime = m.kickoffAt ? formatKickoffTime(m.kickoffAt, lang) : m.time || "--:--";
+            const status = m.status === "finished"
+              ? t("status_ft", "FT")
+              : ["scheduled", "not_started", "upcoming"].includes(m.status)
+                ? t("status_ns", "Scheduled")
+                : m.status.replace("_", " ").toUpperCase();
             return `
           <div class="match-card">
             <div class="match-status">
               ${
                 live
                   ? `<span class="badge-live">${t("status_live", "LIVE")} ${escapeHtml(m.minute)}</span>`
-                  : `<span>${escapeHtml(m.status.replace("_", " ").toUpperCase())}</span>`
+                  : `<span>${escapeHtml(status)}</span>`
               }
               <span>${escapeHtml(kickoffDate ? `${kickoffDate} · ${kickoffTime}` : kickoffTime)}</span>
             </div>
             <div class="team home">
-              <span>${escapeHtml(m.home)}</span>
+              <span>${escapeHtml(getLocalizedTeamName(m.home, lang))}</span>
               <span class="team-badge">${escapeHtml(m.homeCode)}</span>
             </div>
             <div class="match-score">${escapeHtml(score)}</div>
             <div class="team away">
               <span class="team-badge">${escapeHtml(m.awayCode)}</span>
-              <span>${escapeHtml(m.away)}</span>
+              <span>${escapeHtml(getLocalizedTeamName(m.away, lang))}</span>
             </div>
             <div class="match-actions">
               <a class="btn" href="./pages/match/index.html?id=${encodeURIComponent(m.id)}">${t("btn_details", "Details")}</a>
@@ -90,8 +101,7 @@ function renderLiveFeed() {
           })
           .join("")}
       </div>`
-    )
-    .join("");
+    }).join("");
 }
 
 async function refreshLive(force = false) {
@@ -111,7 +121,7 @@ async function bootstrap() {
   const langSelect = document.getElementById("languageSelect");
   const lang = getSavedLanguage(APP_CONFIG.defaultLanguage);
   if (langSelect) langSelect.value = lang;
-  await loadLanguage(lang, { version: "navigation-v1" });
+  await loadLanguage(lang, { version: "arabic-match-results-v1" });
 
   await refreshLive(true);
   restartPolling();
@@ -126,7 +136,7 @@ async function bootstrap() {
 
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
   langSelect?.addEventListener("change", async (e) => {
-    await loadLanguage(e.target.value, { version: "navigation-v1" });
+    await loadLanguage(e.target.value, { version: "arabic-match-results-v1" });
     renderLiveFeed();
   });
 

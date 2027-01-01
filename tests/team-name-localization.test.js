@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getLocalizedCountryName, getLocalizedTeamName } from "../assets/js/team-name-localization.js";
+import {
+  getLocalizedCompetitionName,
+  getLocalizedCountryName,
+  getLocalizedTeamName
+} from "../assets/js/team-name-localization.js";
+import { formatScore } from "../assets/js/utils.js";
 
 test("shows common Egyptian club names in Arabic across provider-name variants", () => {
   assert.equal(getLocalizedTeamName("Al Ahly SC", "ar"), "الأهلي");
@@ -23,4 +28,14 @@ test("localizes football countries and region aliases in Arabic", () => {
   assert.equal(getLocalizedCountryName("England", "ar"), "إنجلترا");
   assert.equal(getLocalizedCountryName("Japan", "en"), "Japan");
   assert.equal(getLocalizedCountryName("Canada", "ar"), "كندا");
+});
+
+test("localizes match competitions and scores when Arabic is selected", () => {
+  assert.equal(getLocalizedCompetitionName("Chinese Super League", "ar"), "الدوري الصيني الممتاز");
+  assert.equal(getLocalizedCompetitionName("Championship", "ar"), "دوري البطولة الإنجليزية");
+  assert.equal(getLocalizedCompetitionName("Premier League", "en"), "Premier League");
+  assert.equal(getLocalizedTeamName("Sheffield United", "ar"), "شيفيلد يونايتد");
+  assert.equal(formatScore(2, 1, "finished", "ar"), "٢ - ١");
+  assert.equal(formatScore(null, null, "scheduled", "ar"), "ضد");
+  assert.equal(formatScore(2, 1, "finished", "en"), "2 - 1");
 });
