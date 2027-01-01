@@ -58,6 +58,17 @@
   background: var(--accent-bg);
 }
 
+.header-sign-out {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+
+.header-sign-out:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.header-sign-out:disabled { cursor: wait; opacity: .65; }
+.header-auth-status { color: #ffc7c7; font-size: .75rem; }
+
 .header-controls {
   display: flex;
   align-items: center;

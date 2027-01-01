@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./assets/css/variables.css" />
   <link rel="stylesheet" href="./assets/css/global.css" />
-  <link rel="stylesheet" href="./assets/css/header.css" />
+  <link rel="stylesheet" href="./assets/css/header.css?v=dashboard-header-auth-v1" />
   <link rel="stylesheet" href="./assets/css/homepage.css?v=worldwide-standings-v1" />
   <link rel="stylesheet" href="./assets/css/matches.css" />
   <link rel="stylesheet" href="./assets/css/team-images.css?v=dashboard-images-v1" />
@@ -32,7 +32,9 @@
         <a href="./index.html" class="nav-link" data-i18n="nav_home">Home</a>
         <a href="./matches.html" class="nav-link active" aria-current="page" data-i18n="nav_dashboard">Dashboard</a>
         <a href="./my-teams.html" class="nav-link" data-i18n="nav_my_teams">My Teams</a>
-        <a href="./account.html" class="nav-link">Account</a>
+        <a href="./account.html" class="nav-link" id="headerAccountLink">Account</a>
+        <button class="nav-link header-sign-out" id="headerSignOutButton" type="button" hidden>Log out</button>
+        <span class="header-auth-status" id="headerAuthStatus" role="status" aria-live="polite" hidden></span>
         <a href="./SGX%20FOOTBALL%20AI/index.html" class="nav-link">SGX Football AI</a>
         <a href="./countries.html" class="nav-link" data-i18n="nav_countries">Countries</a>
         <a href="./leagues.html" class="nav-link" data-i18n="nav_leagues">Leagues</a>
@@ -147,6 +149,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./assets/js/app.js?v=live-refresh-20s-v1"></script>
+  <script type="module" src="./assets/js/app.js?v=dashboard-header-auth-v1"></script>
 </body>
 </html>

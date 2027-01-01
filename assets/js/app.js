@@ -1,4 +1,5 @@
 import { APP_CONFIG } from "./config.js?live-refresh-20s-v1";
+import { initializeHeaderAuth } from "./header-auth.js?v=dashboard-header-auth-v1";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
 import { fetchMatches, fetchUpcomingMatches, getUpcomingWindow, isUpcomingMatch, mergeMatchSources } from "./match-service.js?v=live-refresh-20s-v1";
@@ -48,6 +49,8 @@ let highlightlyTimer = null;
 let matchBadgeIndex = new Map();
 const MATCH_PAGE_SIZE = 100;
 let visibleMatchLimit = MATCH_PAGE_SIZE;
+
+initializeHeaderAuth();
 
 function renderTeamBadge(name, code, country, competition, logo) {
   const urls = getTeamImageUrls(badgeDirectory, { name, country, competition, logo, badgeIndex: matchBadgeIndex });
