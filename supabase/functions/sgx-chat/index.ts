@@ -12,8 +12,11 @@ const allowedOrigins = new Set([
 const systemPrompt = `You are SGX FOOTBALL AI, the association-football assistant for Global Football Platform.
 Answer only about association football: matches, tactics, clubs, national teams, players, coaches, records, and history.
 Support English, Arabic, French, and German; answer in the requested language.
-Never invent historical records, live scores, or statistics. No live match data is supplied to this chat; say so when a question requires current data.
-Keep answers clear, structured, and grounded in verified facts.`;
+Never invent historical records, live scores, or statistics.
+For questions about today's or current fixtures, results, scores, or other changing facts, use web search and answer from reliable current sources. If no reliable result is found, say that clearly instead of guessing.
+For questions asking the current date or day, use the authoritative date/time context provided with the request.
+Use search results as evidence, not as text to repeat. Write an original answer in your own words; never copy or paste source passages. Preserve factual details such as team names, dates, scores, and match status accurately.
+Answer the exact question first in clear, natural language. Keep the response concise and organized, and omit unrelated background or generic filler.`;
 
 function jsonResponse(data: unknown, status: number, origin: string | null) {
   return new Response(JSON.stringify(data), {
@@ -45,7 +48,7 @@ Deno.serve(async (request) => {
   }
 
   const openAiKey = Deno.env.get("OPENAI_API_KEY");
-  let body: { action?: string; message?: string; language?: string };
+  let body: { action?: string; message?: string; language?: string; timeZone?: string };
   try {
     body = await request.json();
   } catch {
@@ -66,6 +69,21 @@ Deno.serve(async (request) => {
   }
   if (!["en", "ar", "fr", "de"].includes(language)) {
     return jsonResponse({ error: "Unsupported response language." }, 400, origin);
+  }
+  const timeZone = body.timeZone || "UTC";
+  if (typeof timeZone !== "string" || timeZone.length > 64) {
+    return jsonResponse({ error: "Invalid time zone." }, 400, origin);
+  }
+  const now = new Date();
+  let localDateTime: string;
+  try {
+    localDateTime = new Intl.DateTimeFormat("en-US", {
+      dateStyle: "full",
+      timeStyle: "long",
+      timeZone
+    }).format(now);
+  } catch {
+    return jsonResponse({ error: "Invalid time zone." }, 400, origin);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -96,12 +114,13 @@ Deno.serve(async (request) => {
       },
       body: JSON.stringify({
         model: Deno.env.get("OPENAI_MODEL") || "gpt-4o-mini",
-        instructions: `${systemPrompt}\nTarget language code: ${language}`,
+        tools: [{ type: "web_search" }],
+        instructions: `${systemPrompt}\nCurrent UTC date/time: ${now.toISOString()}. User's local date/time: ${localDateTime} (${timeZone}).\nTarget language code: ${language}`,
         input: message,
         max_output_tokens: 800,
         store: false
       }),
-      signal: AbortSignal.timeout(25000)
+      signal: AbortSignal.timeout(45000)
     });
     if (!response.ok) {
       console.error("OpenAI Responses API returned HTTP", response.status);
@@ -120,7 +139,29 @@ Deno.serve(async (request) => {
       return jsonResponse({ error: "The AI service returned an empty response." }, 502, origin);
     }
 
-    return jsonResponse({ reply, language, timestamp: new Date().toISOString() }, 200, origin);
+    const sources = (result.output || [])
+      .flatMap((item: { content?: { annotations?: { type?: string; url?: string; title?: string }[] }[] }) =>
+        item.content || []
+      )
+      .flatMap((part: { annotations?: { type?: string; url?: string; title?: string }[] }) =>
+        part.annotations || []
+      )
+      .filter((annotation: { type?: string; url?: string; title?: string }): annotation is {
+        type: string;
+        url: string;
+        title?: string;
+      } => annotation.type === "url_citation" && typeof annotation.url === "string" &&
+        annotation.url.startsWith("https://"))
+      .map((annotation: { url: string; title?: string }) => ({
+        url: annotation.url,
+        title: annotation.title || annotation.url
+      }))
+      .filter((source: { url: string }, index: number, all: { url: string }[]) =>
+        all.findIndex((candidate) => candidate.url === source.url) === index
+      )
+      .slice(0, 5);
+
+    return jsonResponse({ reply, sources, language, timestamp: new Date().toISOString() }, 200, origin);
   } catch (error) {
     console.error("SGX AI Chat request failed:", error instanceof Error ? error.message : "unknown error");
     return jsonResponse({ error: "AI Chat is temporarily unavailable." }, 502, origin);

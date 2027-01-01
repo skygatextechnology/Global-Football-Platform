@@ -19,6 +19,7 @@
 .sgx-msg-user { align-self: flex-end; background: var(--sgx-gold); color: #050912; font-weight: 600; }
 .sgx-msg-ai { align-self: flex-start; background: var(--sgx-navy-900); border: 1px solid var(--sgx-border); }
 .sgx-msg-meta { font-size: 0.72rem; color: var(--sgx-muted); margin-top: 6px; }
+.sgx-msg-sources a { color: var(--sgx-gold); }
 
 .sgx-chat-input-bar {
   display: flex; gap: 12px; padding: 16px 24px;

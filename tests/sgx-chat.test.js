@@ -17,3 +17,14 @@ test("the SGX chat function verifies confirmed users and keeps OpenAI on the ser
   assert.match(functionSource, /api\.openai\.com\/v1\/responses/);
   assert.match(functionSource, /Deno\.env\.get\("OPENAI_API_KEY"\)/);
 });
+
+test("the SGX chat function searches for current facts and supplies the user's date context", () => {
+  assert.match(chatSource, /timeZone:\s*Intl\.DateTimeFormat\(\)\.resolvedOptions\(\)\.timeZone/);
+  assert.match(functionSource, /type:\s*"web_search"/);
+  assert.match(functionSource, /User's local date\/time:/);
+  assert.match(functionSource, /type === "url_citation"/);
+  assert.match(chatSource, /sgx-msg-sources/);
+  assert.match(functionSource, /Write an original answer in your own words/);
+  assert.match(functionSource, /Answer the exact question first in clear, natural language/);
+  assert.doesNotMatch(functionSource, /No live match data is supplied to this chat/);
+});

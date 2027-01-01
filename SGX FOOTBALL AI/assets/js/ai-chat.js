@@ -1,7 +1,7 @@
 window.SGXChat = (function () {
   const container = () => document.getElementById("chat-messages");
 
-  function appendMessage(role, text, meta = "") {
+  function appendMessage(role, text, meta = "", sources = []) {
     const welcome = container().querySelector(".sgx-welcome");
     if (welcome) welcome.remove();
     const div = document.createElement("div");
@@ -12,6 +12,30 @@ window.SGXChat = (function () {
       m.className = "sgx-msg-meta";
       m.textContent = meta;
       div.appendChild(m);
+    }
+    const sourceLinks = sources.flatMap(source => {
+      try {
+        const url = new URL(source.url);
+        if (url.protocol !== "https:") return [];
+        const link = document.createElement("a");
+        link.href = url.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = source.title || url.hostname;
+        return [link];
+      } catch {
+        return [];
+      }
+    });
+    if (sourceLinks.length) {
+      const sourceList = document.createElement("div");
+      sourceList.className = "sgx-msg-meta sgx-msg-sources";
+      sourceList.appendChild(document.createTextNode("Sources: "));
+      sourceLinks.forEach((link, index) => {
+        if (index) sourceList.appendChild(document.createTextNode(" · "));
+        sourceList.appendChild(link);
+      });
+      div.appendChild(sourceList);
     }
     container().appendChild(div);
     container().scrollTop = container().scrollHeight;
@@ -27,7 +51,11 @@ window.SGXChat = (function () {
         throw new Error("Sign in on the Global Football Platform first, then reopen SGX Football AI.");
       }
       const { data, error } = await client.functions.invoke("sgx-chat", {
-        body: { message: prompt, language }
+        body: {
+          message: prompt,
+          language,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+        }
       });
       if (error) {
         let message = error.message || "AI Chat request failed.";
@@ -39,7 +67,12 @@ window.SGXChat = (function () {
       }
       if (data?.error) throw new Error(data.error);
       if (!data?.reply) throw new Error("AI Chat returned an empty response.");
-      appendMessage("ai", data.reply, `Timestamp: ${data.timestamp || new Date().toISOString()}`);
+      appendMessage(
+        "ai",
+        data.reply,
+        `Timestamp: ${data.timestamp || new Date().toISOString()}`,
+        Array.isArray(data.sources) ? data.sources : []
+      );
     } catch (err) {
       appendMessage("ai", `Error: ${err.message}`);
     }
