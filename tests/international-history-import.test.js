@@ -253,17 +253,23 @@ test("Supabase history scans beyond the first page before filtering", async () =
   assert.deepEqual(filterCompletedHistoryRecords(result.records, dateRange, { team: "target" }), [rows[1000]]);
 });
 
-test("Supabase history reports result limits and query failures", async () => {
+test("Supabase history loads beyond the previous cap and reports query failures", async () => {
+  const rows = Array.from({ length: 5123 }, () => ({ status: "finished" }));
+  const ranges = [];
   const query = {
     select() { return this; }, eq() { return this; }, order() { return this; },
     gte() { return this; }, lte() { return this; },
-    async range() { return { data: Array(1000).fill({ status: "finished" }), error: null }; }
+    async range(start, end) {
+      ranges.push([start, end]);
+      return { data: rows.slice(start, end + 1), error: null };
+    }
   };
   const client = { from() { return query; } };
   const dateRange = getHistoryDateRange({ decade: "2000–2009" });
-  const capped = await fetchSupabaseHistoryMatches(client, dateRange);
-  assert.equal(capped.truncated, true);
-  assert.equal(capped.records.length, 5000);
+  const complete = await fetchSupabaseHistoryMatches(client, dateRange);
+  assert.equal(complete.truncated, false);
+  assert.equal(complete.records.length, 5123);
+  assert.equal(ranges.length, 6);
   query.range = async () => { throw new Error("Network unavailable"); };
   const failed = await fetchSupabaseHistoryMatches(client, dateRange);
   assert.equal(failed.error.message, "Network unavailable");

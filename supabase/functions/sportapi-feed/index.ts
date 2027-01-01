@@ -142,12 +142,18 @@ Deno.serve(async (request) => {
       return json({ error: "History filters are too long" }, 400);
     }
     try {
-      const matches = await rpc("sportapi_history", {
-        p_start: `${start}-01-01`, p_end: `${end}-12-31`,
-        p_country: country, p_competition: competition, p_team: team
-      });
-      if (!Array.isArray(matches)) throw new Error("SportAPI archive returned invalid data");
-      return json({ matches: matches.slice(0, 5000), truncated: matches.length > 5000 });
+      const matches = [];
+      for (let offset = 0; ; offset += 1000) {
+        const page = await rpc("sportapi_history", {
+          p_start: `${start}-01-01`, p_end: `${end}-12-31`,
+          p_country: country, p_competition: competition, p_team: team,
+          p_offset: offset
+        });
+        if (!Array.isArray(page)) throw new Error("SportAPI archive returned invalid data");
+        matches.push(...page);
+        if (page.length < 1000) break;
+      }
+      return json({ matches, truncated: false });
     } catch (error) {
       const message = error instanceof Error ? error.message : "SportAPI archive failed";
       console.error(message);

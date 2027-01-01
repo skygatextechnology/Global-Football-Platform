@@ -298,24 +298,32 @@ async function fetchStoredApiFootballHistory(client, dateRange, { country, compe
       .gte("match_date", dateRange.startDate)
       .lte("match_date", dateRange.endDate)
       .order("match_date", { ascending: false })
-      .limit(1000);
+      .order("fixture_id", { ascending: false });
     if (country?.trim()) query = query.ilike("country", `%${country.trim()}%`);
     if (competition?.trim()) query = query.ilike("competition", `%${competition.trim()}%`);
     return query;
   };
-  const queries = team?.trim()
+  const queryBuilders = team?.trim()
     ? [
-        buildQuery().ilike("home_team", `%${team.trim()}%`),
-        buildQuery().ilike("away_team", `%${team.trim()}%`)
+        () => buildQuery().ilike("home_team", `%${team.trim()}%`),
+        () => buildQuery().ilike("away_team", `%${team.trim()}%`)
       ]
-    : [buildQuery()];
+    : [buildQuery];
   try {
-    const results = await Promise.all(queries);
+    const results = await Promise.all(queryBuilders.map(async (build) => {
+      const rows = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await build().range(offset, offset + 999);
+        if (error || !data) return { data: [], error: error || new Error("No API-Football history data returned.") };
+        rows.push(...data);
+        if (data.length < 1000) return { data: rows, error: null };
+      }
+    }));
     const failedResult = results.find((result) => result.error);
     if (failedResult) return { records: [], error: failedResult.error };
     return {
       records: mergeHistoricalRecords(...results.map((result) => (result.data || []).map(mapApiFootballHistoryRow))),
-      truncated: results.some((result) => (result.data || []).length === 1000),
+      truncated: false,
       error: null
     };
   } catch (error) {
@@ -450,9 +458,8 @@ export function buildDecades(startYear = APP_CONFIG.historyStartYear) {
 
 export async function fetchSupabaseHistoryMatches(client, dateRange) {
   const pageSize = 1000;
-  const maxRecords = 5000;
   const records = [];
-  for (let offset = 0; offset < maxRecords; offset += pageSize) {
+  for (let offset = 0; ; offset += pageSize) {
     let data;
     let error;
     try {
@@ -484,7 +491,6 @@ export async function fetchSupabaseHistoryMatches(client, dateRange) {
     records.push(...data);
     if (data.length < pageSize) return { records, error: null, truncated: false };
   }
-  return { records, error: null, truncated: true };
 }
 
 export async function fetchHistoricalRecords({ decade, year, country, competition, team, exactCountry, exactCompetition, exactTeam } = {}) {

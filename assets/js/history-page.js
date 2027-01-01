@@ -8,7 +8,7 @@ import {
   buildHistoryFilterOptions,
   fetchHistoricalRecords,
   sortHistoricalRecords
-} from "./history-service.js?v=history-through-today-v1";
+} from "./history-service.js?v=history-complete-pagination-v2";
 
 let activeDecade = "";
 let archiveRecords = [];
