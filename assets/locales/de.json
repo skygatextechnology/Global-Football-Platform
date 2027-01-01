@@ -20,6 +20,7 @@
   "my_teams_club_label": "Verein",
   "my_teams_choose_country": "Land auswählen",
   "my_teams_choose_club": "Verein auswählen",
+  "my_teams_loading_countries": "Länder werden geladen...",
   "my_teams_directory_note": "Die Vereine stammen aus dem weltweiten Archiv und ausgewählten aktuellen Ligen; die Abdeckung ist nicht vollständig.",
   "my_teams_directory_error": "Das Vereinsverzeichnis konnte nicht geladen werden. Bitte später erneut versuchen.",
   "my_teams_club_unavailable": "Dieser Verein ist derzeit nicht bei SportScore verfügbar. Bitte wähle einen anderen.",

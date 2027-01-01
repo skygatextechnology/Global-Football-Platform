@@ -44,6 +44,7 @@ function renderCountryOptions() {
     countries.map((country) =>
       `<option value="${escapeHtml(country)}">${escapeHtml(getLocalizedCountryName(country, document.documentElement.lang))}</option>`
     ).join("");
+  select.disabled = !countries.length;
   select.value = countries.includes(current) ? current : "";
   renderClubOptions();
 }
@@ -212,6 +213,7 @@ async function loadTeam(slug, refresh = false) {
 
 async function bootstrap() {
   const language = document.getElementById("languageSelect");
+  document.getElementById("teamCountry").disabled = true;
   try {
     initTheme("dark");
     language.value = getSavedLanguage("en");
@@ -220,7 +222,21 @@ async function bootstrap() {
     language.value = "en";
     storageError(error);
   }
-  await loadLanguage(language.value, { version: "my-teams-v1" });
+  const [languageResult, directoryResult] = await Promise.allSettled([
+    loadLanguage(language.value, { version: "my-teams-v1" }),
+    loadClubDirectory()
+  ]);
+  if (languageResult.status === "rejected") throw languageResult.reason;
+  if (directoryResult.status === "fulfilled") {
+    teamDirectory = directoryResult.value;
+    renderCountryOptions();
+  } else {
+    console.error("Unable to load the country and club directory:", directoryResult.reason);
+    const countrySelect = document.getElementById("teamCountry");
+    countrySelect.innerHTML = `<option value="">${text("my_teams_directory_error", "The club directory could not be loaded. Please try again later.")}</option>`;
+    searchStatus = t("my_teams_directory_error", "The club directory could not be loaded. Please try again later.");
+    renderSearch();
+  }
   try {
     if (storageAvailable) favorites = readFavorites(localStorage);
   } catch (error) {
@@ -238,14 +254,6 @@ async function bootstrap() {
     renderSearch();
     renderProfile();
   });
-  try {
-    teamDirectory = await loadClubDirectory();
-    renderCountryOptions();
-  } catch (error) {
-    console.error("Unable to load the country and club directory:", error);
-    searchStatus = t("my_teams_directory_error", "The club directory could not be loaded. Please try again later.");
-    renderSearch();
-  }
   document.getElementById("teamCountry").addEventListener("change", () => {
     renderClubOptions();
     searchStatus = "";

@@ -20,6 +20,7 @@
   "my_teams_club_label": "Club",
   "my_teams_choose_country": "Choose a country",
   "my_teams_choose_club": "Choose a club",
+  "my_teams_loading_countries": "Loading countries...",
   "my_teams_directory_note": "Club choices cover teams from the worldwide archive and selected current leagues; coverage is not exhaustive.",
   "my_teams_directory_error": "The club directory could not be loaded. Please try again later.",
   "my_teams_club_unavailable": "This club is not currently available from SportScore. Choose another club.",

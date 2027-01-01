@@ -10,6 +10,9 @@ test("searches, saves, displays and removes a favorite team", async () => {
   };
   const values = new Map();
   const elements = new Map();
+  let releaseDirectory;
+  let directoryRequested = false;
+  const directoryData = new Promise((resolve) => { releaseDirectory = resolve; });
   const element = (id) => {
     if (!elements.has(id)) elements.set(id, {
       value: "", innerHTML: "", textContent: "", hidden: false, disabled: false, listeners: {},
@@ -44,14 +47,10 @@ test("searches, saves, displays and removes a favorite team", async () => {
   globalThis.fetch = async (input) => {
     const url = String(input);
     if (url.startsWith("./assets/locales/")) return { ok: true, json: async () => ({}) };
-    if (url.includes("team-directory.json")) return { ok: true, json: async () => ({ countries: {
-      England: [
-        { names: ["Arsenal"], logo: "" },
-        { names: ["Manchester City"], logo: "" }
-      ],
-      Spain: [{ names: ["Barcelona"], logo: "" }],
-      Egypt: [{ names: ["Al Ahly SC"], logo: "" }]
-    } }) };
+    if (url.includes("team-directory.json")) {
+      directoryRequested = true;
+      return { ok: true, json: async () => directoryData };
+    }
     const requestUrl = new URL(url, "https://global-football.test");
     if (requestUrl.pathname === "/functions/v1/provider-data-feed" &&
         requestUrl.searchParams.get("provider") === "sportscore" &&
@@ -91,14 +90,32 @@ test("searches, saves, displays and removes a favorite team", async () => {
     throw new Error(`Unexpected request: ${url}`);
   };
   try {
-    await import("../assets/js/my-teams-page.js");
+    const pageReady = import("../assets/js/my-teams-page.js");
+    for (let attempt = 0; attempt < 50 && !directoryRequested; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(directoryRequested, true);
+    assert.equal(element("teamCountry").disabled, true);
+    releaseDirectory({ countries: {
+      England: [
+        { names: ["Arsenal"], logo: "" },
+        { names: ["Manchester City"], logo: "" }
+      ],
+      Spain: [{ names: ["Barcelona"], logo: "" }],
+      Egypt: [{ names: ["Al Ahly SC"], logo: "" }]
+    } });
+    await pageReady;
     for (let attempt = 0; attempt < 50 && !element("teamSearchForm").listeners.submit; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
+    assert.equal(element("teamCountry").disabled, false);
     assert.match(element("teamCountry").innerHTML, /England/);
     element("teamCountry").value = "Spain";
     element("teamCountry").listeners.change();
+    assert.equal(element("teamClub").disabled, false);
     element("teamClub").value = "Barcelona";
+    element("teamClub").listeners.change();
+    assert.equal(element("addClubButton").disabled, false);
     await element("teamSearchForm").listeners.submit({ preventDefault() {} });
     assert.match(element("searchStatus").textContent, /does not match the chosen country/);
     assert.deepEqual(JSON.parse(values.get("gfp_favorite_teams") || "[]"), []);

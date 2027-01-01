@@ -20,6 +20,7 @@
   "my_teams_club_label": "النادي",
   "my_teams_choose_country": "اختر دولة",
   "my_teams_choose_club": "اختر ناديًا",
+  "my_teams_loading_countries": "جارٍ تحميل الدول...",
   "my_teams_directory_note": "تشمل خيارات الأندية فرقًا من الأرشيف العالمي وبعض الدوريات الحالية، لكن التغطية ليست شاملة.",
   "my_teams_directory_error": "تعذر تحميل دليل الأندية. يرجى المحاولة لاحقًا.",
   "my_teams_club_unavailable": "هذا النادي غير متاح حاليًا من SportScore. اختر ناديًا آخر.",

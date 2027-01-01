@@ -42,7 +42,9 @@
       <h2 id="teamSearchTitle" class="panel-title" data-i18n="my_teams_find">Find a team</h2>
       <form id="teamSearchForm" class="my-teams-search-form">
         <label for="teamCountry"><span data-i18n="my_teams_country_label">Country</span>
-          <select id="teamCountry" class="search-input" required aria-describedby="teamDirectoryNote"></select>
+          <select id="teamCountry" class="search-input" required disabled aria-describedby="teamDirectoryNote">
+            <option value="" data-i18n="my_teams_loading_countries">Loading countries...</option>
+          </select>
         </label>
         <label for="teamClub"><span data-i18n="my_teams_club_label">Club</span>
           <select id="teamClub" class="search-input" required disabled></select>
@@ -67,6 +69,6 @@
       <span data-i18n="my_teams_coverage">SportScore supplies up to 50 team matches. Coverage and updates may vary.</span>
     </div>
   </footer>
-  <script type="module" src="./assets/js/my-teams-page.js?v=arabic-all-results-v1"></script>
+  <script type="module" src="./assets/js/my-teams-page.js?v=my-teams-selection-load-v1"></script>
 </body>
 </html>
