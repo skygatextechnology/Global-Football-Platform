@@ -47,6 +47,87 @@ function hasProviderErrors(errors: unknown) {
   return Boolean(errors && typeof errors === "object" && Object.keys(errors).length > 0);
 }
 
+function normalizeLeagueName(name: string) {
+  return name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+async function loadApiFootballStandings(
+  apiKey: string,
+  country: string,
+  competition: string,
+  season: number
+) {
+  const regionNames = new Set([
+    "africa", "asia", "caf", "concacaf", "conmebol", "europe", "international",
+    "ofc", "south america", "north america", "uefa", "world"
+  ]);
+  const countryFilter = regionNames.has(country.toLowerCase()) ? "" : country;
+  const searchParams = new URLSearchParams({ search: competition, season: String(season) });
+  if (countryFilter) searchParams.set("country", countryFilter);
+
+  const searchCacheKey = `standings-leagues:${season}:${countryFilter.toLowerCase()}:${normalizeLeagueName(competition)}`;
+  const leagueResult = await getOrFetchProviderData(
+    supabaseUrl!,
+    serviceKey!,
+    "api-football",
+    searchCacheKey,
+    24 * 60 * 60 * 1000,
+    async () => {
+      const response = await fetch(
+        `https://v3.football.api-sports.io/leagues?${searchParams.toString()}`,
+        { headers: { "x-apisports-key": apiKey } }
+      );
+      if (!response.ok) throw new Error(`API-Football leagues HTTP ${response.status}`);
+      const payload = await response.json();
+      if (hasProviderErrors(payload.errors) || !Array.isArray(payload.response)) {
+        throw new Error("API-Football rejected the standings league search");
+      }
+      return payload;
+    }
+  );
+  const candidates = leagueResult.payload.response.filter((item: any) =>
+    Number.isInteger(item.league?.id) &&
+    typeof item.league?.name === "string" &&
+    item.seasons?.some((entry: any) => Number(entry.year) === season)
+  );
+  const exact = candidates.filter((item: any) =>
+    normalizeLeagueName(item.league.name) === normalizeLeagueName(competition)
+  );
+  const matching = exact.length === 1 ? exact
+    : exact.length > 1 ? exact
+      : candidates.length === 1 ? candidates : [];
+  if (matching.length === 0) {
+    if (candidates.length > 1) {
+      throw new Error(`API-Football found multiple leagues for "${competition}" in ${country}.`);
+    }
+    return { response: [] };
+  }
+
+  const leagueId = matching[0].league.id;
+  const standingsParams = new URLSearchParams({ league: String(leagueId), season: String(season) });
+  const standingsResult = await getOrFetchProviderData(
+    supabaseUrl!,
+    serviceKey!,
+    "api-football",
+    `standings:${leagueId}:${season}`,
+    30 * 60 * 1000,
+    async () => {
+      const response = await fetch(
+        `https://v3.football.api-sports.io/standings?${standingsParams.toString()}`,
+        { headers: { "x-apisports-key": apiKey } }
+      );
+      if (!response.ok) throw new Error(`API-Football standings HTTP ${response.status}`);
+      const payload = await response.json();
+      if (hasProviderErrors(payload.errors) || !Array.isArray(payload.response)) {
+        throw new Error("API-Football rejected the standings request");
+      }
+      return payload;
+    }
+  );
+  return standingsResult.payload;
+}
+
 function isProviderQuotaError(payload: any) {
   return /request.?limit|daily.?limit|quota.{0,20}(exceed|limit)|reached.{0,20}limit/i.test(
     JSON.stringify(payload?.errors || payload)
@@ -430,6 +511,24 @@ deno.serve(async (request) => {
   if (mode === "history-sync") {
     if (!apiKey) return json({ error: "API_FOOTBALL_KEY is not configured" }, 503);
     return processHistorySync(apiKey);
+  }
+  if (mode === "standings") {
+    const country = (url.searchParams.get("country") || "").trim();
+    const competition = (url.searchParams.get("competition") || "").trim();
+    const season = Number(url.searchParams.get("season"));
+    if (country.length < 2 || country.length > 100 ||
+        competition.length < 2 || competition.length > 100 ||
+        !Number.isInteger(season) || season < 2000 || season > 2100) {
+      return json({ error: "Invalid standings country, competition, or season" }, 400);
+    }
+    if (!apiKey) return json({ error: "API_FOOTBALL_KEY is not configured" }, 503);
+    try {
+      const payload = await loadApiFootballStandings(apiKey, country, competition, season);
+      return json(payload, 200, { "Cache-Control": "no-store" });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "unknown provider error";
+      return json({ error: `API-Football standings failed: ${message}` }, 502);
+    }
   }
 
   const date = url.searchParams.get("date") || new Date().toISOString().slice(0, 10);

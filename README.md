@@ -53,6 +53,6 @@ Highlightly is another dashboard source for results, fixtures and available team
 
 When a dashboard filter returns more than 100 matches, use **Show more matches** to load additional results in batches.
 
-The homepage's Premier League table uses OpenLigaDB's current-season standings and refreshes once per minute while the page is open; its provider response is stored in the Supabase cache. The displayed retrieval time is not the time of the provider's last update; data may be delayed. Featured competitions are a curated list, not live standings.
+The homepage's standings use OpenLigaDB for supported competitions and fall back to API-Football for other leagues or when OpenLigaDB has no current table. API-Football standings are resolved by country and competition through the `football-feed` Edge Function and cached in Supabase; the page identifies the source used. This requires `API_FOOTBALL_KEY` as an Edge Function secret. Standings refresh once per minute while the page is open, but provider data may be delayed. Featured competitions are a curated list, not live standings.
 
 Match details use football-data.org metadata and ESPN summaries for supported competitions. Stadium, referee, events, statistics, and lineups are shown when supplied by those providers; availability varies by fixture and competition.

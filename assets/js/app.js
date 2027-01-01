@@ -6,7 +6,7 @@ import { fetchMatches, fetchUpcomingMatches, getUpcomingWindow, isUpcomingMatch,
 import { subscribeToLiveMatchUpdates } from "./live-service.js?v=live-refresh-20s-v2";
 import { escapeHtml, formatDigits, formatKickoffTime, formatMatchDate, formatNumber, formatScore, groupMatchesByCompetition } from "./utils.js?v=arabic-all-results-v1";
 import { getRouteParams, syncUrlParams } from "./router.js";
-import { fetchStandingsForLeague } from "./standings-service.js?v=persistent-provider-cache-v1";
+import { fetchStandingsForLeague } from "./standings-service.js?v=multi-provider-standings-v1";
 import { fetchLeagueDirectory } from "./league-directory-service.js?v=world-league-directory-v1";
 import { advanceTeamImageFallback, buildMatchBadgeIndex, getTeamImageUrl, getTeamImageUrls, loadTeamBadgeDirectory } from "./history-team-images.js?v=provider-badges-v1";
 import { getLocalizedCompetitionName, getLocalizedCountryName, getLocalizedTeamName } from "./team-name-localization.js?v=arabic-all-results-v1";
@@ -544,6 +544,7 @@ function renderStandings() {
   const table = document.getElementById("standingsTable");
   const body = document.getElementById("standingsRows");
   const title = document.getElementById("standingsTitle");
+  const sources = document.getElementById("standingsSourceLinks");
   if (!status || !table || !body || !title) return;
 
   const titleTemplate = t("standings_title_template", "{league} Standings");
@@ -552,6 +553,16 @@ function renderStandings() {
     "{league}",
     getLocalizedCompetitionName(selectedStandingsLeague || t("sidebar_standings", "Standings"), lang)
   );
+  if (sources) {
+    const sourceLinks = {
+      "OpenLigaDB": '<a href="https://www.openligadb.de/">OpenLigaDB</a>',
+      "API-Football": '<a href="https://www.api-football.com/">API-Football</a>'
+    };
+    const selectedSource = standingsResult?.source;
+    sources.innerHTML = selectedSource
+      ? sourceLinks[selectedSource] || `${sourceLinks.OpenLigaDB} / ${sourceLinks["API-Football"]}`
+      : `${sourceLinks.OpenLigaDB} / ${sourceLinks["API-Football"]}`;
+  }
   const rows = standingsResult?.data || [];
   table.hidden = rows.length === 0;
   body.innerHTML = rows.map((row) => {
