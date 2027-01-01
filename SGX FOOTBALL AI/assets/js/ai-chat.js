@@ -20,22 +20,24 @@ window.SGXChat = (function () {
   async function send(prompt, language) {
     appendMessage("user", prompt);
     try {
-      const authHeaders = await window.SGXSupabase.getAuthHeaders();
-      const res = await fetch(window.SGX_CONFIG.apiUrl("chat"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders },
-        body: JSON.stringify({ message: prompt, language })
+      const client = window.SGXSupabase.getClient();
+      if (!client) throw new Error("Supabase is not configured for AI Chat.");
+      const { data, error } = await client.functions.invoke("sgx-chat", {
+        body: { message: prompt, language }
       });
-
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 401 || res.status === 403) {
-        appendMessage("ai", data.detail || "Only verified registered users can use AI Chat. Please sign in and verify your email.");
-        return;
+      if (error) {
+        let message = error.message || "AI Chat request failed.";
+        if (error.context && typeof error.context.json === "function") {
+          const details = await error.context.json().catch(() => ({}));
+          message = details.error || details.detail || message;
+        }
+        throw new Error(message);
       }
-      if (!res.ok) throw new Error(data.detail || "Backend chat endpoint returned an error.");
+      if (data?.error) throw new Error(data.error);
+      if (!data?.reply) throw new Error("AI Chat returned an empty response.");
       appendMessage("ai", data.reply, `Timestamp: ${data.timestamp || new Date().toISOString()}`);
     } catch (err) {
-      appendMessage("ai", `Error: ${err.message}. Ensure the Python FastAPI backend is running.`);
+      appendMessage("ai", `Error: ${err.message}`);
     }
   }
 

@@ -58,6 +58,33 @@ async function checkBackendStatus() {
   const dot = document.getElementById("backend-dot");
   const statusText = document.getElementById("backend-status-text");
 
+  if (!window.SGX_CONFIG.BACKEND_API_BASE) {
+    const client = window.SGXSupabase.getClient();
+    if (!client) {
+      dot.classList.add("dot-err");
+      statusText.textContent = "AI Chat: Supabase unavailable";
+      return;
+    }
+    try {
+      const { data, error } = await client.functions.invoke("sgx-chat", {
+        body: { action: "health" }
+      });
+      if (error) throw error;
+      if (data?.openai_configured) {
+        dot.classList.add("dot-ok");
+        statusText.textContent = "AI Chat: connected";
+      } else {
+        dot.classList.add("dot-err");
+        statusText.textContent = "AI Chat: OpenAI key required";
+      }
+    } catch (err) {
+      dot.classList.add("dot-err");
+      statusText.textContent = "AI Chat: not connected";
+      statusText.title = err.message;
+    }
+    return;
+  }
+
   try {
     const res = await fetch(window.SGX_CONFIG.apiUrl("health"));
     if (!res.ok) throw new Error(`Health endpoint returned HTTP ${res.status}.`);

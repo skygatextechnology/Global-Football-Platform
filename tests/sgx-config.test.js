@@ -71,3 +71,57 @@ test("SGX initializes backend status even when the navigation has no buttons", a
 
   assert.equal(getElementById("backend-status-text").textContent, "SGX backend: connected");
 });
+
+test("SGX checks its Supabase AI Chat function when no FastAPI URL is configured", async () => {
+  const elements = new Map();
+  const getElementById = id => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        classList: { add() {} },
+        addEventListener() {},
+        textContent: "",
+        title: ""
+      });
+    }
+    return elements.get(id);
+  };
+  let onReady;
+  let requestedFunction = "";
+  const document = {
+    addEventListener(event, callback) {
+      if (event === "DOMContentLoaded") onReady = callback;
+    },
+    getElementById,
+    querySelectorAll() {
+      return [];
+    }
+  };
+  const window = {
+    SGXSupabase: {
+      init: () => ({ connected: true, mode: "test" }),
+      getClient: () => ({
+        functions: {
+          invoke: async name => {
+            requestedFunction = name;
+            return { data: { openai_configured: true }, error: null };
+          }
+        }
+      })
+    },
+    SGXDashboard: { render() {} },
+    SGX_CONFIG: { BACKEND_API_BASE: "" }
+  };
+
+  runInNewContext(appSource, {
+    document,
+    window,
+    fetch: async () => {
+      throw new Error("FastAPI should not be called when its URL is unset.");
+    }
+  });
+  onReady();
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(requestedFunction, "sgx-chat");
+  assert.equal(getElementById("backend-status-text").textContent, "AI Chat: connected");
+});
