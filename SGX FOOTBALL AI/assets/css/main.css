@@ -20,6 +20,19 @@ body {
 }
 
 .sgx-app-shell { display: flex; min-height: 100vh; }
+.sgx-app-shell[hidden] { display: none; }
+.sgx-auth-gate {
+  min-height: 100vh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+.sgx-auth-gate[hidden] { display: none; }
+.sgx-auth-gate p { color: var(--sgx-muted); }
+.sgx-auth-gate a { text-decoration: none; }
 
 .sgx-sidebar {
   width: 280px;

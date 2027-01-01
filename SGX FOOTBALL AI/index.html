@@ -4,13 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SGX FOOTBALL AI | Global Football Platform</title>
-  <link rel="stylesheet" href="./assets/css/main.css" />
+  <link rel="stylesheet" href="./assets/css/main.css?v=verified-account-gate-v1" />
   <link rel="stylesheet" href="./assets/css/chat.css?v=current-web-sources-v1" />
   <link rel="stylesheet" href="./assets/css/dashboard.css" />
   <link rel="stylesheet" href="./assets/css/responsive.css" />
 </head>
 <body>
-  <div class="sgx-app-shell">
+  <main id="sgx-auth-gate" class="sgx-auth-gate" role="status" aria-live="polite">
+    <h1>SGX Football AI requires an account</h1>
+    <p>Sign in or register with a confirmed account to continue.</p>
+    <a class="sgx-btn-gold" href="../account.html?mode=register&amp;next=sgx">Sign in or register</a>
+  </main>
+  <div id="sgx-app-shell" class="sgx-app-shell" hidden>
     <aside class="sgx-sidebar">
       <div class="sgx-brand">
         <div class="sgx-logo-mark">SGX</div>
@@ -154,7 +159,7 @@
   <script src="./assets/js/ai-chat.js?v=web-search-current-context-v1"></script>
   <script src="./assets/js/fan-rooms.js"></script>
   <script src="./assets/js/dashboard.js"></script>
-  <script src="./assets/js/app.js"></script>
+  <script src="./assets/js/app.js?v=verified-account-gate-v1"></script>
   <script type="module">
     import { APP_CONFIG } from "../assets/js/config.js";
 

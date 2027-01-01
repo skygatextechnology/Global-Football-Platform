@@ -104,7 +104,11 @@ test("SGX initializes backend status even when the navigation has no buttons", a
     }
   };
   const window = {
-    SGXSupabase: { init: () => ({ connected: false, mode: "backend-only" }) },
+    SGXSupabase: {
+      init: () => ({ connected: true, mode: "test" }),
+      getSession: async () => ({ user: { email_confirmed_at: "2027-01-01T00:00:00Z" } })
+    },
+    location: { replace() {} },
     SGXDashboard: { render() {} },
     SGX_CONFIG: { BACKEND_API_BASE: "/api", apiUrl: path => `/api/${path}` }
   };
@@ -118,6 +122,56 @@ test("SGX initializes backend status even when the navigation has no buttons", a
   await new Promise(resolve => setImmediate(resolve));
 
   assert.equal(getElementById("backend-status-text").textContent, "SGX backend: connected");
+});
+
+test("SGX sends anonymous and unconfirmed visitors to account registration", async () => {
+  for (const session of [null, { user: { email: "pending@example.com" } }]) {
+    const elements = new Map();
+    const getElementById = id => {
+      if (!elements.has(id)) {
+        elements.set(id, {
+          hidden: id === "sgx-app-shell",
+          classList: { add() {} },
+          addEventListener() {},
+          textContent: "",
+          title: ""
+        });
+      }
+      return elements.get(id);
+    };
+    let onReady;
+    let destination = "";
+    let dashboardRendered = false;
+    const document = {
+      addEventListener(event, callback) {
+        if (event === "DOMContentLoaded") onReady = callback;
+      },
+      getElementById,
+      querySelectorAll() {
+        return [];
+      }
+    };
+    const window = {
+      SGXSupabase: {
+        init: () => ({ connected: true, mode: "test" }),
+        getSession: async () => session
+      },
+      location: { replace(url) { destination = url; } },
+      SGXDashboard: { render() { dashboardRendered = true; } },
+      SGX_CONFIG: { BACKEND_API_BASE: "/api", apiUrl: path => `/api/${path}` }
+    };
+
+    runInNewContext(appSource, {
+      document,
+      window,
+      fetch: async () => ({ ok: true })
+    });
+    await onReady();
+
+    assert.equal(destination, "../account.html?mode=register&next=sgx");
+    assert.equal(dashboardRendered, false);
+    assert.equal(getElementById("sgx-app-shell").hidden, true);
+  }
 });
 
 test("SGX checks its Supabase AI Chat function when no FastAPI URL is configured", async () => {
@@ -147,6 +201,7 @@ test("SGX checks its Supabase AI Chat function when no FastAPI URL is configured
   const window = {
     SGXSupabase: {
       init: () => ({ connected: true, mode: "test" }),
+      getSession: async () => ({ user: { email_confirmed_at: "2026-01-01T00:00:00Z" } }),
       getClient: () => ({
         functions: {
           invoke: async name => {

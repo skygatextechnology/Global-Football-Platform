@@ -70,14 +70,21 @@ test("the public account page provides Supabase sign-in and registration", async
   assert.match(script, /action: "reset_password"/);
   assert.doesNotMatch(script, /auth\.signInWithPassword|resetPasswordForEmail/);
   assert.match(script, /getSupabaseClient/);
+  assert.match(script, /next", "sgx"/);
+  assert.match(script, /email_confirmed_at \|\| user\.confirmed_at/);
   assert.match(styles, /\.account-panel \[hidden\]\s*\{\s*display:\s*none\s*!important;/);
 });
 
 test("SGX Football AI can return to the main platform and loads its shared Supabase config", async () => {
   const html = await readFile(new URL("../SGX FOOTBALL AI/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../SGX FOOTBALL AI/assets/js/app.js", import.meta.url), "utf8");
   assert.match(html, /href="\.\.\/matches\.html"[^>]*>← Global Football Platform<\/a>/);
   assert.match(html, /import \{ APP_CONFIG \} from "\.\.\/assets\/js\/config\.js"/);
   assert.match(html, /id="backend-status-text"/);
+  assert.match(html, /id="sgx-app-shell" class="sgx-app-shell" hidden/);
+  assert.match(html, /mode=register&amp;next=sgx/);
+  assert.match(app, /email_confirmed_at \|\| user\.confirmed_at/);
+  assert.match(app, /account\.html\?mode=register&next=sgx/);
 });
 
 test("confederation dropdowns list countries and retain the all-countries selection", async () => {

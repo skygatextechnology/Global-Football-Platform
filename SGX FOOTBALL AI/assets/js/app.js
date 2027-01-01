@@ -1,5 +1,27 @@
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
   const sbStatus = window.SGXSupabase.init();
+  const authGate = document.getElementById("sgx-auth-gate");
+  const appShell = document.getElementById("sgx-app-shell");
+  if (!sbStatus.connected) return;
+
+  try {
+    const session = await window.SGXSupabase.getSession();
+    const user = session?.user;
+    if (!user || !(user.email_confirmed_at || user.confirmed_at)) {
+      window.location.replace("../account.html?mode=register&next=sgx");
+      return;
+    }
+  } catch (error) {
+    console.error("Could not verify the SGX account:", error);
+    if (authGate) {
+      authGate.querySelector("h1").textContent = "Unable to verify your account";
+      authGate.querySelector("p").textContent = "Please sign in again to continue to SGX Football AI.";
+    }
+    return;
+  }
+
+  if (authGate) authGate.hidden = true;
+  if (appShell) appShell.hidden = false;
   const dot = document.getElementById("supabase-dot");
   const sbText = document.getElementById("supabase-status-text");
 

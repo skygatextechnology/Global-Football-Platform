@@ -7,6 +7,16 @@ const passwordResetForm = document.getElementById("passwordResetForm");
 const signedInPanel = document.getElementById("signedInPanel");
 const statusElement = document.getElementById("accountStatus");
 const tabs = [...document.querySelectorAll("[data-auth-mode]")];
+const returnToSgx = new URLSearchParams(window.location.search).get("next") === "sgx";
+
+function getAuthRedirectUrl() {
+  const url = new URL("./account.html", window.location.href);
+  if (returnToSgx) {
+    url.searchParams.set("mode", "login");
+    url.searchParams.set("next", "sgx");
+  }
+  return url.href;
+}
 
 function showStatus(message, state = "") {
   statusElement.textContent = message;
@@ -46,6 +56,9 @@ function renderSession(user) {
   if (isSignedIn) {
     document.getElementById("accountEmail").textContent = user.email || "Account";
     showStatus("You are signed in.", "success");
+    if (returnToSgx && (user.email_confirmed_at || user.confirmed_at)) {
+      window.location.replace(new URL("./SGX%20FOOTBALL%20AI/index.html", window.location.href).href);
+    }
   }
 }
 
@@ -135,7 +148,7 @@ async function handleRegistration(event) {
           display_name: username,
           country: document.getElementById("registerCountry").value.trim()
         },
-        emailRedirectTo: new URL("./account.html", window.location.href).href
+        emailRedirectTo: getAuthRedirectUrl()
       }
     });
     if (error) throw error;
@@ -166,7 +179,7 @@ async function handleForgotPassword() {
   showStatus("Requesting password reset...");
   try {
     const client = await getClientOrReportError();
-    const redirectTo = new URL("./account.html", window.location.href).href;
+    const redirectTo = getAuthRedirectUrl();
     await invokeUsernameAuth(client, {
       action: "reset_password",
       username,
@@ -225,6 +238,7 @@ async function handleSignOut() {
 for (const tab of tabs) {
   tab.addEventListener("click", () => showMode(tab.dataset.authMode));
 }
+showMode(new URLSearchParams(window.location.search).get("mode") === "register" ? "register" : "login");
 loginForm.addEventListener("submit", handleLogin);
 registerForm.addEventListener("submit", handleRegistration);
 passwordResetForm.addEventListener("submit", handlePasswordReset);
