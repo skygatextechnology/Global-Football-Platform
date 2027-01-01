@@ -2,7 +2,13 @@ import { APP_CONFIG } from "./config.js?live-refresh-20s-v1";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { DEMO_MATCHES, fetchMatches } from "./match-service.js?v=live-team-alias-dedup-v2";
 import { fetchMatchDetails } from "./match-detail-service.js?v=persistent-provider-cache-v1";
-import { formatKickoffTime, formatMatchDate, formatScore } from "./utils.js";
+import { getSavedLanguage } from "./translation-service.js";
+import { formatDigits, formatKickoffTime, formatMatchDate, formatNumber, formatScore } from "./utils.js?v=arabic-all-results-v1";
+import {
+  getLocalizedCompetitionName,
+  getLocalizedCountryName,
+  getLocalizedTeamName
+} from "./team-name-localization.js?v=arabic-all-results-v1";
 import { fetchSportScoreMatch } from "./sportscore-service.js?v=persistent-provider-cache-v1";
 import { fetchHighlightlyMatches } from "./highlightly-service.js?v=highlightly-v1";
 
@@ -10,19 +16,22 @@ const UNAVAILABLE_TEXT = "Data unavailable";
 let selectedTab = "overview";
 let details = null;
 let detailsState = "loading";
+let language = "en";
 
 function renderMatchHeader(match) {
-  document.getElementById("matchCompetition").textContent = `${match.country} — ${match.competition}`;
-  document.getElementById("homeTeamName").textContent = match.home;
-  document.getElementById("awayTeamName").textContent = match.away;
-  document.getElementById("matchScore").textContent = formatScore(match.homeScore, match.awayScore, match.status);
-  document.getElementById("matchStatus").textContent = `${match.status.toUpperCase()} ${match.minute || ""}`.trim();
-  document.getElementById("matchDate").textContent = getKickoff(match);
+  document.getElementById("matchCompetition").textContent =
+    `${getLocalizedCountryName(match.country, language)} — ${getLocalizedCompetitionName(match.competition, language)}`;
+  document.getElementById("homeTeamName").textContent = getLocalizedTeamName(match.home, language);
+  document.getElementById("awayTeamName").textContent = getLocalizedTeamName(match.away, language);
+  document.getElementById("matchScore").textContent = formatScore(match.homeScore, match.awayScore, match.status, language);
+  document.getElementById("matchStatus").textContent =
+    `${match.status.toUpperCase()} ${formatDigits(match.minute || "", language)}`.trim();
+  document.getElementById("matchDate").textContent = getKickoff(match, language);
 }
 
-function getKickoff(match) {
-  if (match.kickoffAt) return `${formatMatchDate(match.kickoffAt)} · ${formatKickoffTime(match.kickoffAt)}`;
-  if (match.matchDate) return formatMatchDate(`${match.matchDate}T00:00:00Z`);
+function getKickoff(match, locale = language) {
+  if (match.kickoffAt) return `${formatMatchDate(match.kickoffAt, locale)} · ${formatKickoffTime(match.kickoffAt, locale)}`;
+  if (match.matchDate) return formatMatchDate(`${match.matchDate}T00:00:00Z`, locale);
   return match.time || UNAVAILABLE_TEXT;
 }
 
@@ -63,12 +72,12 @@ function renderTabContent(match) {
 
   if (selectedTab === "overview" || selectedTab === "info") {
     if (selectedTab === "info") {
-      appendField(panel, "Competition", `${match.country} — ${match.competition}`);
+      appendField(panel, "Competition", `${getLocalizedCountryName(match.country, language)} — ${getLocalizedCompetitionName(match.competition, language)}`);
     }
-    appendField(panel, "Home Team", match.home);
-    appendField(panel, "Away Team", match.away);
+    appendField(panel, "Home Team", getLocalizedTeamName(match.home, language));
+    appendField(panel, "Away Team", getLocalizedTeamName(match.away, language));
     appendField(panel, "Status", match.status);
-    appendField(panel, "Kickoff", getKickoff(match));
+    appendField(panel, "Kickoff", getKickoff(match, language));
     appendField(panel, "Stadium", details?.stadium || match.stadium);
     appendField(panel, "Referee", details?.referee || match.referee);
     if (selectedTab === "info") appendField(panel, "Attendance", details?.attendance);
@@ -86,7 +95,7 @@ function renderTabContent(match) {
       const table = document.createElement("table");
       table.className = "standings-table";
       const header = table.createTHead().insertRow();
-      for (const label of [match.home, "Statistic", match.away]) {
+      for (const label of [getLocalizedTeamName(match.home, language), "Statistic", getLocalizedTeamName(match.away, language)]) {
         const cell = document.createElement("th");
         cell.textContent = label;
         header.append(cell);
@@ -95,7 +104,7 @@ function renderTabContent(match) {
       for (const statistic of statistics) {
         const row = body.insertRow();
         for (const value of [statistic.home, statistic.name, statistic.away]) {
-          row.insertCell().textContent = value == null ? "–" : String(value);
+          row.insertCell().textContent = value == null ? "–" : formatNumber(value, language);
         }
       }
       panel.append(table);
@@ -105,7 +114,7 @@ function renderTabContent(match) {
     if (!lineups.length) appendMessage(panel, "Lineups are unavailable for this match.");
     for (const team of lineups) {
       const heading = document.createElement("h2");
-      heading.textContent = `${team.name}${team.formation ? ` (${team.formation})` : ""}`;
+      heading.textContent = `${getLocalizedTeamName(team.name, language)}${team.formation ? ` (${team.formation})` : ""}`;
       panel.append(heading);
       appendList(panel, "Starting lineup", team.starters);
       appendList(panel, "Substitutes", team.substitutes);
@@ -123,6 +132,9 @@ function renderTabContent(match) {
 
 async function bootstrap() {
   initTheme(APP_CONFIG.defaultTheme);
+  language = getSavedLanguage(APP_CONFIG.defaultLanguage);
+  document.documentElement.setAttribute("lang", language);
+  document.documentElement.setAttribute("dir", language === "ar" ? "rtl" : "ltr");
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
   const panel = document.getElementById("tabPanel");
   panel.textContent = "Loading match...";

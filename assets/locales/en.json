@@ -132,5 +132,11 @@
   "history_filter_loading": "Loading filter options...",
   "history_filter_coverage": "Options are based on available records and may be incomplete.",
   "history_filter_error": "Filter options could not be loaded. Use Other to search.",
+  "history_no_results": "No verified matches available for this selection.",
+  "history_data_unavailable": "Data unavailable",
+  "history_showing": "Showing {first}–{last} of {total} matches",
+  "history_page_of": "Page {page} of {pages}",
+  "history_previous": "Previous",
+  "history_next": "Next",
   "footer_note": "Global Football Platform — All rights reserved. Data rights & attribution required before production."
 }

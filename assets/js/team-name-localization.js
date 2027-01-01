@@ -55,12 +55,14 @@ const ARABIC_CLUB_NAMES = new Map([
   ["real madrid", "ريال مدريد"],
   ["smouha", "سموحة"],
   ["sheffield united", "شيفيلد يونايتد"],
+  ["stoke city", "ستوك سيتي"],
   ["talaea el gaish", "طلائع الجيش"],
   ["telecom egypt", "نادي المصرية للاتصالات"],
   ["telephonat beni suef", "تليفونات بني سويف"],
   ["tottenham hotspur", "توتنهام هوتسبير"],
   ["wadi degla", "وادي دجلة"],
   ["west ham united", "وست هام يونايتد"],
+  ["west bromwich albion", "وست بروميتش ألبيون"],
   ["zed", "زد"],
   ["zamalek", "الزمالك"]
 ]);

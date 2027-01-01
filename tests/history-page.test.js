@@ -56,7 +56,8 @@ test("history dropdowns cascade, keep independent filters, and ignore stale opti
   const record = (year, country, competition, home, away) => ({
     match_date: year === currentYear ? today : `${year}-05-01`, status: "finished",
     competitions: { name_en: competition, countries: { name_en: country } },
-    home_team: { name_en: home }, away_team: { name_en: away }
+    home_team: { name_en: home }, away_team: { name_en: away },
+    match_scores: [{ home_fulltime: 2, away_fulltime: 1 }]
   });
   const releaseSlow = [];
   let delayYear = false;
@@ -112,6 +113,13 @@ test("history dropdowns cascade, keep independent filters, and ignore stale opti
       await element("yearFilter").listeners.change();
       assert.match(element("archiveResults").innerHTML, /Barcelona/);
       assert.doesNotMatch(element("archiveResults").innerHTML, /Arsenal/);
+
+      element("languageSelect").value = "ar";
+      await element("languageSelect").listeners.change({ target: element("languageSelect") });
+      assert.match(element("archiveResults").innerHTML, /٢ - ١/);
+      assert.match(element("archiveResults").innerHTML, /برشلونة/);
+      element("languageSelect").value = "en";
+      await element("languageSelect").listeners.change({ target: element("languageSelect") });
 
       element("yearFilter").value = "";
       await element("yearFilter").listeners.change();

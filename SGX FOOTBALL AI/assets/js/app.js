@@ -45,8 +45,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   langSelect.addEventListener("change", () => {
     const t = window.SGX_I18N[langSelect.value] || window.SGX_I18N.en;
     document.documentElement.dir = t.dir;
+    document.documentElement.lang = langSelect.value;
     document.getElementById("ui-header-title").textContent = t.title;
     document.getElementById("chat-input").placeholder = t.placeholder;
+    window.SGXLive.render();
   });
 
   document.getElementById("chat-form").addEventListener("submit", e => {

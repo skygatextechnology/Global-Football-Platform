@@ -1,7 +1,12 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
-import { escapeHtml } from "./utils.js?v=sportapi-v1";
+import { escapeHtml, formatMatchDate, formatNumber, formatScore } from "./utils.js?v=arabic-all-results-v1";
+import {
+  getLocalizedCompetitionName,
+  getLocalizedCountryName,
+  getLocalizedTeamName
+} from "./team-name-localization.js?v=arabic-all-results-v1";
 import { getTeamImageUrl, loadTeamBadgeDirectory } from "./history-team-images.js?v=dashboard-images-v1";
 import {
   buildDecades,
@@ -65,11 +70,12 @@ function updateCountryOptions() {
 function renderYearOptions() {
   const select = document.getElementById("yearFilter");
   const current = select.value;
+  const lang = document.documentElement.getAttribute("lang") || "en";
   const decade = buildDecades(APP_CONFIG.historyStartYear).find((item) => item.label === activeDecade);
   const years = [];
   for (let year = decade.end; year >= decade.start; year--) years.push(year);
   select.innerHTML = `<option value="">${escapeHtml(t("history_filter_all_years", "All years"))}</option>` +
-    years.map((year) => `<option value="${year}">${year}</option>`).join("");
+    years.map((year) => `<option value="${year}">${formatNumber(year, lang)}</option>`).join("");
   select.value = years.includes(Number(current)) ? current : "";
 }
 
@@ -123,13 +129,14 @@ function renderDecadeButtons() {
   const container = document.getElementById("archiveDecades");
   if (!container) return;
 
+  const lang = document.documentElement.getAttribute("lang") || "en";
   const decades = buildDecades(APP_CONFIG.historyStartYear).reverse();
   const yearFilter = document.getElementById("yearFilter");
   container.innerHTML = decades
     .map(
       (d) => `
       <button class="btn ${activeDecade === d.label ? "btn-primary" : ""}" data-decade="${d.label}" aria-pressed="${activeDecade === d.label}" type="button">
-        ${d.label}
+        ${d.label.split("–").map((year) => formatNumber(Number(year), lang)).join("–")}
       </button>`
     )
     .join("");
@@ -184,10 +191,11 @@ function renderArchiveResults() {
   if (!listEl) return;
 
   if (archiveRecords.length === 0) {
-    listEl.innerHTML = `<div class="panel" style="color:var(--text-secondary);">No verified matches available for this selection.</div>`;
+    listEl.innerHTML = `<div class="panel" style="color:var(--text-secondary);">${escapeHtml(t("history_no_results", "No verified matches available for this selection."))}</div>`;
     return;
   }
 
+  const lang = document.documentElement.getAttribute("lang") || "en";
   const totalPages = Math.ceil(archiveRecords.length / RESULTS_PER_PAGE);
   currentPage = Math.min(Math.max(currentPage, 1), totalPages);
   const startIndex = (currentPage - 1) * RESULTS_PER_PAGE;
@@ -195,31 +203,39 @@ function renderArchiveResults() {
   const matchCards = records
     .map((r) => {
       const scoreObj = Array.isArray(r.match_scores) ? r.match_scores[0] : r.match_scores;
-      const ft =
-        scoreObj?.home_fulltime !== null && scoreObj?.home_fulltime !== undefined
-          ? `${scoreObj.home_fulltime} - ${scoreObj.away_fulltime}`
-          : "Data unavailable";
+      const ft = scoreObj?.home_fulltime !== null && scoreObj?.home_fulltime !== undefined
+        ? formatScore(scoreObj.home_fulltime, scoreObj.away_fulltime, "finished", lang)
+        : t("history_data_unavailable", "Data unavailable");
+      const country = r.competitions?.countries?.name_en || "";
+      const competition = r.competitions?.name_en || "";
       return `
         <div class="match-card">
-          <div class="match-status"><strong>${escapeHtml(r.match_date)}</strong></div>
-          <div class="team home"><span>${escapeHtml(r.home_team?.name_en || "Data unavailable")}</span>${teamImage(r.home_team, r.competitions)}</div>
+          <div class="match-status"><strong>${escapeHtml(formatMatchDate(r.match_date, lang))}</strong></div>
+          <div class="team home"><span>${escapeHtml(getLocalizedTeamName(r.home_team?.name_en || t("history_data_unavailable", "Data unavailable"), lang))}</span>${teamImage(r.home_team, r.competitions)}</div>
           <div class="match-score">${escapeHtml(ft)}</div>
-          <div class="team away">${teamImage(r.away_team, r.competitions)}<span>${escapeHtml(r.away_team?.name_en || "Data unavailable")}</span></div>
-          <div class="match-actions"><span style="color:var(--text-secondary);font-size:0.8rem;">${escapeHtml(r.competitions?.name_en)}</span></div>
+          <div class="team away">${teamImage(r.away_team, r.competitions)}<span>${escapeHtml(getLocalizedTeamName(r.away_team?.name_en || t("history_data_unavailable", "Data unavailable"), lang))}</span></div>
+          <div class="match-actions"><span style="color:var(--text-secondary);font-size:0.8rem;">${escapeHtml(`${getLocalizedCountryName(country, lang)} — ${getLocalizedCompetitionName(competition, lang)}`)}</span></div>
         </div>
       `;
     })
     .join("");
   const firstResult = startIndex + 1;
   const lastResult = startIndex + records.length;
+  const showing = t("history_showing", "Showing {first}–{last} of {total} matches")
+    .replace("{first}", formatNumber(firstResult, lang))
+    .replace("{last}", formatNumber(lastResult, lang))
+    .replace("{total}", formatNumber(archiveRecords.length, lang));
+  const pageLabel = t("history_page_of", "Page {page} of {pages}")
+    .replace("{page}", formatNumber(currentPage, lang))
+    .replace("{pages}", formatNumber(totalPages, lang));
   const pagination = totalPages > 1
     ? `
       <div class="panel" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-        <span>Showing ${firstResult}–${lastResult} of ${archiveRecords.length} matches</span>
+        <span>${escapeHtml(showing)}</span>
         <div style="display:flex;gap:8px;">
-          <button class="btn" type="button" data-page="${currentPage - 1}" ${currentPage === 1 ? "disabled" : ""}>Previous</button>
-          <span style="align-self:center;">Page ${currentPage} of ${totalPages}</span>
-          <button class="btn" type="button" data-page="${currentPage + 1}" ${currentPage === totalPages ? "disabled" : ""}>Next</button>
+          <button class="btn" type="button" data-page="${currentPage - 1}" ${currentPage === 1 ? "disabled" : ""}>${escapeHtml(t("history_previous", "Previous"))}</button>
+          <span style="align-self:center;">${escapeHtml(pageLabel)}</span>
+          <button class="btn" type="button" data-page="${currentPage + 1}" ${currentPage === totalPages ? "disabled" : ""}>${escapeHtml(t("history_next", "Next"))}</button>
         </div>
       </div>
     `
@@ -251,10 +267,12 @@ async function bootstrap() {
 
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
   langSelect?.addEventListener("change", async (e) => {
-    await loadLanguage(e.target.value, { version: "history-dropdowns-v1" });
+    await loadLanguage(e.target.value, { version: "history-arabic-all-results-v1" });
     renderYearOptions();
     renderFilterOptions();
     renderOptionStatus();
+    renderDecadeButtons();
+    renderArchiveResults();
   });
   document.getElementById("yearFilter").addEventListener("change", () =>
     Promise.all([loadFilterOptions(), loadArchive()])
@@ -280,10 +298,12 @@ async function bootstrap() {
       const note = document.getElementById("badgeNote");
       if (note) note.textContent = "Club badges are currently unavailable. Country flags may still be shown.";
     });
-  const languageReady = loadLanguage(lang, { version: "history-dropdowns-v1" }).then(() => {
+  const languageReady = loadLanguage(lang, { version: "history-arabic-all-results-v1" }).then(() => {
     renderYearOptions();
     renderFilterOptions();
     renderOptionStatus();
+    renderDecadeButtons();
+    renderArchiveResults();
   });
   await Promise.all([languageReady, loadFilterOptions(), loadArchive()]);
 }

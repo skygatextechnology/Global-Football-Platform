@@ -147,6 +147,7 @@ test("searches, saves, displays and removes a favorite team", async () => {
     await element("languageSelect").listeners.change();
     assert.match(element("favoriteTeams").innerHTML, /أرسنال/);
     assert.match(element("teamContent").innerHTML, /أرسنال/);
+    assert.match(element("teamContent").innerHTML, /١ - ٠/);
     element("teamCountry").value = "Egypt";
     element("teamCountry").listeners.change();
     assert.match(element("teamClub").innerHTML, /الأهلي/);

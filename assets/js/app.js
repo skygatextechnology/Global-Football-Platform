@@ -4,12 +4,12 @@ import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
 import { fetchMatches, fetchUpcomingMatches, getUpcomingWindow, isUpcomingMatch, mergeMatchSources } from "./match-service.js?v=live-team-alias-dedup-v2";
 import { subscribeToLiveMatchUpdates } from "./live-service.js?v=live-refresh-20s-v1";
-import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=arabic-match-results-v1";
+import { escapeHtml, formatDigits, formatKickoffTime, formatMatchDate, formatNumber, formatScore, groupMatchesByCompetition } from "./utils.js?v=arabic-all-results-v1";
 import { getRouteParams, syncUrlParams } from "./router.js";
 import { fetchStandingsForLeague } from "./standings-service.js?v=persistent-provider-cache-v1";
 import { fetchLeagueDirectory } from "./league-directory-service.js?v=world-league-directory-v1";
 import { advanceTeamImageFallback, buildMatchBadgeIndex, getTeamImageUrl, getTeamImageUrls, loadTeamBadgeDirectory } from "./history-team-images.js?v=provider-badges-v1";
-import { getLocalizedCompetitionName, getLocalizedCountryName, getLocalizedTeamName } from "./team-name-localization.js?v=arabic-match-results-v1";
+import { getLocalizedCompetitionName, getLocalizedCountryName, getLocalizedTeamName } from "./team-name-localization.js?v=arabic-all-results-v1";
 import { fetchSportScoreMatches } from "./sportscore-service.js?v=persistent-provider-cache-v1";
 import { fetchHighlightlyMatches } from "./highlightly-service.js?v=highlightly-v1";
 
@@ -184,7 +184,8 @@ function renderCurrentDate() {
   const el = document.getElementById("currentDateLabel");
   if (!el) return;
   const lang = document.documentElement.getAttribute("lang") || "en";
-  el.textContent = new Intl.DateTimeFormat(lang, {
+  const dateLocale = lang === "ar" ? "ar-u-nu-arab" : lang;
+  el.textContent = new Intl.DateTimeFormat(dateLocale, {
     weekday: "long",
     year: "numeric",
     month: "short",
@@ -322,7 +323,7 @@ function renderMatches() {
       <div class="league-group">
         <div class="league-header">
           <span>${escapeHtml(localizedGroupTitle)}</span>
-          <span style="color:var(--text-muted);font-weight:500;">${matches.length}</span>
+          <span style="color:var(--text-muted);font-weight:500;">${formatNumber(matches.length, lang)}</span>
         </div>
         ${matches
           .map((m) => {
@@ -343,7 +344,7 @@ function renderMatches() {
             <div class="match-status">
               ${
                 m.status === "live"
-                  ? `<span class="badge-live">${t("status_live", "LIVE")} ${escapeHtml(m.minute)}</span>`
+                  ? `<span class="badge-live">${t("status_live", "LIVE")} ${escapeHtml(formatDigits(m.minute, lang))}</span>`
                   : m.status === "finished"
                   ? `<strong>${t("status_ft", "FT")}</strong>`
                   : `<span>${t("status_ns", "Scheduled")}</span>`
@@ -371,7 +372,8 @@ function renderMatches() {
 
   if (filtered.length > visibleMatchLimit) {
     const count = t("matches_showing", "Showing {shown} of {total} matches.")
-      .replace("{shown}", String(visibleMatchLimit)).replace("{total}", String(filtered.length));
+      .replace("{shown}", formatNumber(visibleMatchLimit, lang))
+      .replace("{total}", formatNumber(filtered.length, lang));
     container.insertAdjacentHTML("beforeend", `<div class="panel" style="text-align:center;">
       <p>${escapeHtml(count)}</p>
       <button id="showMoreMatches" class="btn" type="button">${escapeHtml(t("matches_show_more", "Show more matches"))}</button>
@@ -492,7 +494,7 @@ function renderStandingsDirectory() {
 
   const leagues = standingsLeagues.filter((league) => league.country === selectedStandingsCountry);
   leagueSelect.innerHTML = leagues.map((league) =>
-    `<option value="${escapeHtml(league.name)}">${escapeHtml(league.name)}</option>`
+    `<option value="${escapeHtml(league.name)}">${escapeHtml(getLocalizedCompetitionName(league.name, lang))}</option>`
   ).join("");
   if (!leagues.some((league) => league.name === selectedStandingsLeague)) {
     selectedStandingsLeague = leagues[0]?.name || "";
@@ -545,9 +547,12 @@ function renderStandings() {
   if (!status || !table || !body || !title) return;
 
   const titleTemplate = t("standings_title_template", "{league} Standings");
-  title.textContent = titleTemplate.replace("{league}", selectedStandingsLeague || t("sidebar_standings", "Standings"));
-  const rows = standingsResult?.data || [];
   const lang = document.documentElement.getAttribute("lang") || "en";
+  title.textContent = titleTemplate.replace(
+    "{league}",
+    getLocalizedCompetitionName(selectedStandingsLeague || t("sidebar_standings", "Standings"), lang)
+  );
+  const rows = standingsResult?.data || [];
   table.hidden = rows.length === 0;
   body.innerHTML = rows.map((row) => {
     const url = getTeamImageUrl(badgeDirectory, {
@@ -557,10 +562,10 @@ function renderStandings() {
     });
     return `
       <tr>
-        <td>${row.position}</td>
+        <td>${formatNumber(row.position, lang)}</td>
         <td><span class="standings-team">${url ? `<img class="team-image" src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ""}<span>${escapeHtml(getLocalizedTeamName(row.team, lang))}</span></span></td>
-        <td>${row.played}</td>
-        <td>${row.points}</td>
+        <td>${formatNumber(row.played, lang)}</td>
+        <td>${formatNumber(row.points, lang)}</td>
       </tr>`;
   }).join("");
 
@@ -578,8 +583,14 @@ function renderStandings() {
               : t("standings_loading", "Loading standings...");
   } else {
     const season = standingsResult.season;
-    const time = new Date(standingsResult.retrievedAt).toISOString().slice(11, 16);
-    status.textContent = `${season}/${String(season + 1).slice(-2)} · ${t("standings_retrieved", "Retrieved")} ${time} UTC · ${t("standings_delayed", "Provider data may be delayed.")}${standingsFailed ? ` ${t("standings_refresh_failed", "Refresh failed; showing the last available table.")}` : ""}`;
+    const dateLocale = lang === "ar" ? "ar-u-nu-arab" : lang;
+    const time = new Intl.DateTimeFormat(dateLocale, {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "UTC"
+    }).format(new Date(standingsResult.retrievedAt));
+    const seasonLabel = `${formatNumber(season, lang)}/${formatNumber(String(season + 1).slice(-2), lang)}`;
+    status.textContent = `${seasonLabel} · ${t("standings_retrieved", "Retrieved")} ${time} UTC · ${t("standings_delayed", "Provider data may be delayed.")}${standingsFailed ? ` ${t("standings_refresh_failed", "Refresh failed; showing the last available table.")}` : ""}`;
   }
 }
 
@@ -635,7 +646,7 @@ async function bootstrap() {
   const initialLang = getSavedLanguage(APP_CONFIG.defaultLanguage);
   if (langSelect) langSelect.value = initialLang;
 
-  await loadLanguage(initialLang, { version: "arabic-match-results-v1" });
+  await loadLanguage(initialLang, { version: "arabic-all-results-v1" });
   renderCountryPickers();
   renderCurrentDate();
   renderStandingsDirectory();
@@ -647,7 +658,7 @@ async function bootstrap() {
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
 
   langSelect?.addEventListener("change", async (e) => {
-    await loadLanguage(e.target.value, { version: "arabic-match-results-v1" });
+    await loadLanguage(e.target.value, { version: "arabic-all-results-v1" });
     renderCountryPickers();
     renderCurrentDate();
     renderMatches();

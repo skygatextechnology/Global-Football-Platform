@@ -5,7 +5,7 @@ import {
   getLocalizedCountryName,
   getLocalizedTeamName
 } from "../assets/js/team-name-localization.js";
-import { formatScore } from "../assets/js/utils.js";
+import { formatDigits, formatMatchDate, formatNumber, formatScore } from "../assets/js/utils.js";
 
 test("shows common Egyptian club names in Arabic across provider-name variants", () => {
   assert.equal(getLocalizedTeamName("Al Ahly SC", "ar"), "الأهلي");
@@ -35,7 +35,11 @@ test("localizes match competitions and scores when Arabic is selected", () => {
   assert.equal(getLocalizedCompetitionName("Championship", "ar"), "دوري البطولة الإنجليزية");
   assert.equal(getLocalizedCompetitionName("Premier League", "en"), "Premier League");
   assert.equal(getLocalizedTeamName("Sheffield United", "ar"), "شيفيلد يونايتد");
+  assert.equal(getLocalizedTeamName("Stoke City", "ar"), "ستوك سيتي");
   assert.equal(formatScore(2, 1, "finished", "ar"), "٢ - ١");
   assert.equal(formatScore(null, null, "scheduled", "ar"), "ضد");
+  assert.equal(formatNumber(2027, "ar"), "٢٠٢٧");
+  assert.equal(formatDigits("45'", "ar"), "٤٥'");
+  assert.match(formatMatchDate("2027-01-02T18:00:00Z", "ar"), /٢٠٢٧/);
   assert.equal(formatScore(2, 1, "finished", "en"), "2 - 1");
 });

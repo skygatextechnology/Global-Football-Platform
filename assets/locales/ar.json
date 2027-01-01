@@ -132,5 +132,11 @@
   "history_filter_loading": "جارٍ تحميل خيارات الفلترة...",
   "history_filter_coverage": "تستند الخيارات إلى السجلات المتاحة وقد تكون غير مكتملة.",
   "history_filter_error": "تعذر تحميل خيارات الفلترة. اختر أخرى للبحث.",
+  "history_no_results": "لا توجد مباريات موثقة لهذا الاختيار.",
+  "history_data_unavailable": "البيانات غير متاحة",
+  "history_showing": "عرض {first}–{last} من أصل {total} مباراة",
+  "history_page_of": "الصفحة {page} من {pages}",
+  "history_previous": "السابق",
+  "history_next": "التالي",
   "footer_note": "Global Football Platform — جميع الحقوق محفوظة."
 }

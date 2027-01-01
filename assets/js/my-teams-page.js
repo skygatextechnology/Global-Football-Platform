@@ -1,7 +1,11 @@
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
-import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore } from "./utils.js";
-import { getLocalizedTeamName } from "./team-name-localization.js?v=my-teams-v5";
+import { escapeHtml, formatKickoffTime, formatMatchDate, formatNumber, formatScore } from "./utils.js?v=arabic-all-results-v1";
+import {
+  getLocalizedCompetitionName,
+  getLocalizedCountryName,
+  getLocalizedTeamName
+} from "./team-name-localization.js?v=arabic-all-results-v1";
 import { fetchSportScoreTeam, searchSportScoreTeams } from "./sportscore-service.js?v=persistent-provider-cache-v1";
 import { loadClubDirectory } from "./history-team-images.js?v=my-teams-v3";
 import { MAX_FAVORITES, readFavorites, saveFavorites, splitTeamMatches } from "./favorites-service.js?v=my-teams-v2";
@@ -38,7 +42,7 @@ function renderCountryOptions() {
     .sort((a, b) => a.localeCompare(b));
   select.innerHTML = `<option value="">${text("my_teams_choose_country", "Choose a country")}</option>` +
     countries.map((country) =>
-      `<option value="${escapeHtml(country)}">${escapeHtml(country)}</option>`
+      `<option value="${escapeHtml(country)}">${escapeHtml(getLocalizedCountryName(country, document.documentElement.lang))}</option>`
     ).join("");
   select.value = countries.includes(current) ? current : "";
   renderClubOptions();
@@ -79,10 +83,11 @@ function matchSection(title, matches, empty) {
   const lang = document.documentElement.lang || "en";
   const items = matches.slice(0, 10).map((match) => {
     const date = `${formatMatchDate(match.kickoffAt, lang)} · ${formatKickoffTime(match.kickoffAt, lang)}`;
+    const location = match.country ? `${getLocalizedCountryName(match.country, lang)} — ` : "";
     return `<div class="match-card">
-      <div class="match-status"><span>${escapeHtml(date)}</span><span>${escapeHtml(match.competition)}</span></div>
+      <div class="match-status"><span>${escapeHtml(date)}</span><span>${escapeHtml(`${location}${getLocalizedCompetitionName(match.competition, lang)}`)}</span></div>
       <div class="team home"><span>${escapeHtml(getLocalizedTeamName(match.home, lang))}</span>${badge(match.homeLogo)}</div>
-      <div class="match-score">${escapeHtml(formatScore(match.homeScore, match.awayScore, match.status))}</div>
+      <div class="match-score">${escapeHtml(formatScore(match.homeScore, match.awayScore, match.status, lang))}</div>
       <div class="team away">${badge(match.awayLogo)}<span>${escapeHtml(getLocalizedTeamName(match.away, lang))}</span></div>
       <div class="match-actions"><a class="btn" href="./pages/match/index.html?id=${encodeURIComponent(match.id)}">${text("btn_details", "Details")}</a></div>
     </div>`;
@@ -111,10 +116,10 @@ function renderProfile() {
   container.innerHTML = `<div class="my-teams-content">
     <div class="my-teams-profile">
       <div class="my-teams-profile-info">${badge(team.logo)}<div><h2>${escapeHtml(getLocalizedTeamName(team.name, document.documentElement.lang))}</h2>
-        <p class="my-teams-note">${escapeHtml(team.country || t("my_teams_country_unknown", "Country unavailable"))}</p></div></div>
+        <p class="my-teams-note">${escapeHtml(team.country ? getLocalizedCountryName(team.country, document.documentElement.lang) : t("my_teams_country_unknown", "Country unavailable"))}</p></div></div>
       <button class="btn" type="button" id="removeTeam">${text("my_teams_remove", "Remove favorite")}</button>
     </div>
-    ${standing ? `<p class="panel">${text("my_teams_standing", "Premier League standing")}: #${standing.position} · ${text("standings_played", "P")}: ${standing.played} · ${text("standings_points", "Pts")}: ${standing.points}</p>` : ""}
+    ${standing ? `<p class="panel">${text("my_teams_standing", "Premier League standing")}: #${formatNumber(standing.position, document.documentElement.lang)} · ${text("standings_played", "P")}: ${formatNumber(standing.played, document.documentElement.lang)} · ${text("standings_points", "Pts")}: ${formatNumber(standing.points, document.documentElement.lang)}</p>` : ""}
     ${standingError ? `<p class="my-teams-note">${text("my_teams_standings_partial", "Standings are unavailable or delayed.")}</p>` : ""}
     <p class="my-teams-note">${escapeHtml(profileStatus || t("my_teams_coverage", "SportScore supplies up to 50 team matches. Coverage and updates may vary."))}</p>
     ${groups.live.length ? matchSection(text("filter_live", "Live Now"), groups.live, "") : ""}

@@ -1,5 +1,20 @@
 window.SGXLive = (function () {
   let timer = null;
+  let latestMatches = [];
+
+  function formatScoreValue(value) {
+    const numericValue = Number(value);
+    return document.getElementById("lang-select")?.value === "ar" && Number.isFinite(numericValue)
+      ? new Intl.NumberFormat("ar-u-nu-arab", { useGrouping: false }).format(numericValue)
+      : String(value);
+  }
+
+  function formatDigits(value) {
+    const text = String(value || "");
+    return document.getElementById("lang-select")?.value === "ar"
+      ? text.replace(/\d/g, digit => "٠١٢٣٤٥٦٧٨٩"[Number(digit)])
+      : text;
+  }
 
   function showMessage(container, message) {
     const card = document.createElement("div");
@@ -24,10 +39,10 @@ window.SGXLive = (function () {
       title.textContent = `${match.home_team} vs ${match.away_team}`;
       const score = document.createElement("div");
       score.className = "sgx-metric-val";
-      score.textContent = `${match.home_score} - ${match.away_score}`;
+      score.textContent = `${formatScoreValue(match.home_score)} - ${formatScoreValue(match.away_score)}`;
       const status = document.createElement("p");
       status.className = "sgx-muted";
-      status.textContent = `${match.status} • ${match.minute || ""}`;
+      status.textContent = `${match.status} • ${formatDigits(match.minute)}`;
       card.append(title, score, status);
       if (match.ai_summary) {
         const summary = document.createElement("p");
@@ -46,6 +61,7 @@ window.SGXLive = (function () {
     const aiStatusEl = document.getElementById("live-ai-status");
     try {
       const data = await window.SGXFootballData.fetchLiveMatches();
+      latestMatches = data.matches || [];
       lastSyncEl.textContent = data.last_sync || new Date().toLocaleTimeString();
       const aiUpdate = data.ai_update || {};
       if (aiUpdate.status === "ready" || aiUpdate.status === "no_live_matches") {
@@ -55,7 +71,7 @@ window.SGXLive = (function () {
       } else {
         aiStatusEl.textContent = aiUpdate.error || "OpenAI update is waiting for the next sync.";
       }
-      renderMatches(container, data.matches || []);
+      renderMatches(container, latestMatches);
     } catch (err) {
       showMessage(container, err.message);
     }
@@ -67,5 +83,10 @@ window.SGXLive = (function () {
     timer = setInterval(refresh, window.SGX_CONFIG.LIVE_SYNC_INTERVAL_MS);
   }
 
-  return { start, refresh };
+  function render() {
+    const container = document.getElementById("live-matches-container");
+    if (container) renderMatches(container, latestMatches);
+  }
+
+  return { start, refresh, render };
 })();

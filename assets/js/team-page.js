@@ -1,12 +1,20 @@
 import { APP_CONFIG } from "./config.js";
 import { initTheme, toggleTheme } from "./theme-service.js";
+import { getSavedLanguage } from "./translation-service.js";
 import { buildDecades } from "./history-service.js?v=persistent-provider-cache-v1";
 import { fetchTeamProfile } from "./team-service.js";
+import { formatMatchDate, formatNumber, formatScore } from "./utils.js?v=arabic-all-results-v1";
+import {
+  getLocalizedCompetitionName,
+  getLocalizedCountryName,
+  getLocalizedTeamName
+} from "./team-name-localization.js?v=arabic-all-results-v1";
 
 let selectedDecade = "";
+const language = getSavedLanguage("en");
 
 function fmtStat(val) {
-  return val === null || val === undefined ? "Data unavailable" : String(val);
+  return val === null || val === undefined ? "Data unavailable" : formatNumber(val, language);
 }
 
 function renderTimeline() {
@@ -36,9 +44,11 @@ async function loadTeam() {
   const teamId = params.get("id") || "";
   const { team, matches, stats, source } = await fetchTeamProfile(teamId);
 
-  document.getElementById("teamName").textContent = team?.name_en || "Team History (1960–Present)";
+  document.getElementById("teamName").textContent = team
+    ? getLocalizedTeamName(team.name_en, language)
+    : "Team History (1960–Present)";
   document.getElementById("teamMeta").textContent = team
-    ? `${team.countries?.name_en || "Data unavailable"} • Founded: ${team.founded_year || "Data unavailable"} • Status: ${team.active ? "Active" : "Inactive"}`
+    ? `${getLocalizedCountryName(team.countries?.name_en || "Data unavailable", language)} • Founded: ${fmtStat(team.founded_year || "Data unavailable")} • Status: ${team.active ? "Active" : "Inactive"}`
     : source === "unconfigured"
       ? "Connect Supabase and pass ?id=<team_uuid> to inspect a verified club or national team."
       : "Data unavailable";
@@ -59,7 +69,7 @@ async function loadTeam() {
     ["Goals Against", fmtStat(stats.goalsAgainst)],
     ["Goal Diff", fmtStat(stats.goalDifference)],
     ["Clean Sheets", fmtStat(stats.cleanSheets)],
-    ["Win %", stats.winPercentage === null ? "Data unavailable" : `${stats.winPercentage}%`],
+    ["Win %", stats.winPercentage === null ? "Data unavailable" : `${fmtStat(stats.winPercentage)}%`],
     ["Avg Goals/Match", fmtStat(stats.avgGoalsPerMatch)],
     ["Best Win Streak", fmtStat(stats.longestWinStreak)],
     ["Best Unbeaten", fmtStat(stats.longestUnbeatenStreak)]
@@ -91,21 +101,24 @@ async function loadTeam() {
 
   listEl.innerHTML = filtered
     .map((m) => {
-      const score =
-        m.homeGoals !== null && m.awayGoals !== null ? `${m.homeGoals} - ${m.awayGoals}` : "Data unavailable";
+      const score = m.homeGoals !== null && m.awayGoals !== null
+        ? formatScore(m.homeGoals, m.awayGoals, m.status, language)
+        : "Data unavailable";
       return `
         <div class="match-card">
-          <div class="match-status"><strong>${m.matchDate}</strong></div>
-          <div class="team home"><span>${m.homeTeam}</span></div>
+          <div class="match-status"><strong>${formatMatchDate(m.matchDate, language)}</strong></div>
+          <div class="team home"><span>${getLocalizedTeamName(m.homeTeam, language)}</span></div>
           <div class="match-score">${score}</div>
-          <div class="team away"><span>${m.awayTeam}</span></div>
-          <div class="match-actions"><span style="color:var(--text-secondary);font-size:0.8rem;">${m.competition}</span></div>
+          <div class="team away"><span>${getLocalizedTeamName(m.awayTeam, language)}</span></div>
+          <div class="match-actions"><span style="color:var(--text-secondary);font-size:0.8rem;">${getLocalizedCompetitionName(m.competition, language)}</span></div>
         </div>`;
     })
     .join("");
 }
 
 initTheme(APP_CONFIG.defaultTheme);
+document.documentElement.setAttribute("lang", language);
+document.documentElement.setAttribute("dir", language === "ar" ? "rtl" : "ltr");
 document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
 renderTimeline();
 loadTeam();

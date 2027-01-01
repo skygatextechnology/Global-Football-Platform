@@ -6,8 +6,8 @@ import {
   isLiveStatus,
   subscribeToLiveMatchUpdates
 } from "./live-service.js?v=live-refresh-20s-v1";
-import { escapeHtml, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=arabic-match-results-v1";
-import { getLocalizedCompetitionName, getLocalizedCountryName, getLocalizedTeamName } from "./team-name-localization.js?v=arabic-match-results-v1";
+import { escapeHtml, formatDigits, formatKickoffTime, formatMatchDate, formatScore, groupMatchesByCompetition } from "./utils.js?v=arabic-all-results-v1";
+import { getLocalizedCompetitionName, getLocalizedCountryName, getLocalizedTeamName } from "./team-name-localization.js?v=arabic-all-results-v1";
 
 let liveMatches = [];
 let selectedCategory = "all";
@@ -80,7 +80,7 @@ function renderLiveFeed() {
             <div class="match-status">
               ${
                 live
-                  ? `<span class="badge-live">${t("status_live", "LIVE")} ${escapeHtml(m.minute)}</span>`
+                  ? `<span class="badge-live">${t("status_live", "LIVE")} ${escapeHtml(formatDigits(m.minute, lang))}</span>`
                   : `<span>${escapeHtml(status)}</span>`
               }
               <span>${escapeHtml(kickoffDate ? `${kickoffDate} · ${kickoffTime}` : kickoffTime)}</span>
@@ -121,7 +121,7 @@ async function bootstrap() {
   const langSelect = document.getElementById("languageSelect");
   const lang = getSavedLanguage(APP_CONFIG.defaultLanguage);
   if (langSelect) langSelect.value = lang;
-  await loadLanguage(lang, { version: "arabic-match-results-v1" });
+  await loadLanguage(lang, { version: "arabic-all-results-v1" });
 
   await refreshLive(true);
   restartPolling();
@@ -136,7 +136,7 @@ async function bootstrap() {
 
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleTheme);
   langSelect?.addEventListener("change", async (e) => {
-    await loadLanguage(e.target.value, { version: "arabic-match-results-v1" });
+    await loadLanguage(e.target.value, { version: "arabic-all-results-v1" });
     renderLiveFeed();
   });
 
