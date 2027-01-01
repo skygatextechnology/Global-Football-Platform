@@ -27,6 +27,16 @@ test("public headers link to the landing page and matches dashboard", async () =
   }
 });
 
+test("homepage header displays the signed-in name and provides sign out", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const script = await readFile(new URL("../assets/js/welcome.js", import.meta.url), "utf8");
+  assert.match(html, /id="headerAccountLink"[^>]*>Account<\/a>/);
+  assert.match(html, /id="headerSignOutButton"[^>]*hidden>Log out<\/button>/);
+  assert.match(script, /auth\.onAuthStateChange/);
+  assert.match(script, /Welcome, \$\{name\}/);
+  assert.match(script, /auth\.signOut\(\)/);
+});
+
 test("the public account page provides Supabase sign-in and registration", async () => {
   const html = await readFile(new URL("../account.html", import.meta.url), "utf8");
   const script = await readFile(new URL("../assets/js/account.js", import.meta.url), "utf8");

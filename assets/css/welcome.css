@@ -95,6 +95,18 @@ a:focus-visible {
   text-decoration: none;
 }
 
+.header-logout {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+}
+
+.header-logout:disabled { cursor: wait; opacity: .65; }
+.header-logout:focus-visible { outline: 3px solid #f6c465; outline-offset: 5px; }
+.header-auth-status { color: #ffc7c7; font-size: .75rem; }
+
 .header-link span:last-child,
 .contact-links span { margin-left: 6px; color: #e6bd77; }
 
