@@ -30,20 +30,29 @@ test("public headers link to the landing page and matches dashboard", async () =
 test("the public account page provides Supabase sign-in and registration", async () => {
   const html = await readFile(new URL("../account.html", import.meta.url), "utf8");
   const script = await readFile(new URL("../assets/js/account.js", import.meta.url), "utf8");
-  assert.match(html, /id="loginIdentifier"/);
-  assert.match(html, /Username or email/);
+  const styles = await readFile(new URL("../assets/css/account.css", import.meta.url), "utf8");
+  assert.match(html, /id="loginUsername"/);
+  assert.match(html, /<label for="loginUsername">Username<\/label>/);
+  assert.doesNotMatch(html, /Username or email/);
   assert.match(html, /id="registerForm"/);
   assert.match(html, /id="registerUsername"/);
   assert.match(html, /id="registerCountry"/);
   assert.match(html, /id="registerPasswordConfirm"/);
   assert.match(html, /data-password-targets="loginPassword"/);
   assert.match(html, /Forgot password\?/);
+  const loginForm = html.match(/<form id="loginForm"[\s\S]*?<\/form>/)?.[0];
+  const registerForm = html.match(/<form id="registerForm"[\s\S]*?<\/form>/)?.[0];
+  assert.doesNotMatch(html, /Open SGX Football AI/);
+  assert.match(loginForm, /Forgot password\?/);
+  assert.doesNotMatch(registerForm, /Open SGX Football AI/);
   assert.match(html, /Cancel and return to dashboard/);
-  assert.match(script, /auth\.signInWithPassword/);
   assert.match(script, /auth\.signUp/);
   assert.match(script, /login-with-username/);
-  assert.match(script, /resetPasswordForEmail/);
+  assert.match(script, /action: "login"/);
+  assert.match(script, /action: "reset_password"/);
+  assert.doesNotMatch(script, /auth\.signInWithPassword|resetPasswordForEmail/);
   assert.match(script, /getSupabaseClient/);
+  assert.match(styles, /\.account-panel \[hidden\]\s*\{\s*display:\s*none\s*!important;/);
 });
 
 test("SGX Football AI can return to the main platform and loads its shared Supabase config", async () => {

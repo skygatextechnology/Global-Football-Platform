@@ -26,6 +26,10 @@ function showMode(mode) {
   passwordResetForm.hidden = true;
   loginForm.hidden = !isLogin;
   registerForm.hidden = isLogin;
+  document.getElementById("accountTitle").textContent = isLogin ? "Welcome back" : "Create your account";
+  document.getElementById("accountDescription").textContent = isLogin
+    ? "Sign in with your username and password to continue."
+    : "Create an account to personalize your football experience.";
   for (const tab of tabs) {
     const active = tab.dataset.authMode === mode;
     tab.classList.toggle("btn-primary", active);
@@ -83,26 +87,21 @@ async function handleLogin(event) {
 
   try {
     const client = await getClientOrReportError();
-    const identifier = document.getElementById("loginIdentifier").value.trim();
+    const username = document.getElementById("loginUsername").value.trim().toLowerCase();
     const password = document.getElementById("loginPassword").value;
-    if (identifier.includes("@")) {
-      const { error } = await client.auth.signInWithPassword({ email: identifier, password });
-      if (error) throw error;
-    } else {
-      const session = await invokeUsernameAuth(client, {
-        action: "login",
-        username: identifier,
-        password
-      });
-      if (!session?.access_token || !session?.refresh_token) {
-        throw new Error("Username sign-in did not return a valid session.");
-      }
-      const { error } = await client.auth.setSession({
-        access_token: session.access_token,
-        refresh_token: session.refresh_token
-      });
-      if (error) throw error;
+    const session = await invokeUsernameAuth(client, {
+      action: "login",
+      username,
+      password
+    });
+    if (!session?.access_token || !session?.refresh_token) {
+      throw new Error("Username sign-in did not return a valid session.");
     }
+    const { error } = await client.auth.setSession({
+      access_token: session.access_token,
+      refresh_token: session.refresh_token
+    });
+    if (error) throw error;
     showStatus("Signed in successfully.", "success");
   } catch (error) {
     showStatus(error.message || "Sign-in failed.", "error");
@@ -144,6 +143,7 @@ async function handleRegistration(event) {
       renderSession(data.session.user);
       showStatus("Your account is ready and you are signed in.", "success");
     } else {
+      document.getElementById("loginUsername").value = username;
       showMode("login");
       showStatus("Account created. Check your email to confirm your address, then sign in.", "success");
     }
@@ -155,9 +155,9 @@ async function handleRegistration(event) {
 }
 
 async function handleForgotPassword() {
-  const identifier = document.getElementById("loginIdentifier").value.trim();
-  if (!identifier) {
-    showStatus("Enter your email or username first.", "error");
+  const username = document.getElementById("loginUsername").value.trim().toLowerCase();
+  if (!username) {
+    showStatus("Enter your username first.", "error");
     return;
   }
 
@@ -167,16 +167,11 @@ async function handleForgotPassword() {
   try {
     const client = await getClientOrReportError();
     const redirectTo = new URL("./account.html", window.location.href).href;
-    if (identifier.includes("@")) {
-      const { error } = await client.auth.resetPasswordForEmail(identifier, { redirectTo });
-      if (error) throw error;
-    } else {
-      await invokeUsernameAuth(client, {
-        action: "reset_password",
-        username: identifier,
-        redirectTo
-      });
-    }
+    await invokeUsernameAuth(client, {
+      action: "reset_password",
+      username,
+      redirectTo
+    });
     showStatus("If an account matches, password reset instructions will be emailed.", "success");
   } catch (error) {
     showStatus(error.message || "Unable to request a password reset.", "error");

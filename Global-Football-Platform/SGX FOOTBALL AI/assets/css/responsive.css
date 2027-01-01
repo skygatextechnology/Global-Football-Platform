@@ -1,0 +1,6 @@
+@media (max-width: 900px) {
+  .sgx-app-shell { flex-direction: column; }
+  .sgx-sidebar { width: 100%; border-inline-end: none; border-bottom: 1px solid var(--sgx-border); }
+  .sgx-quick-grid { grid-template-columns: 1fr; }
+  .sgx-msg { max-width: 95%; }
+}

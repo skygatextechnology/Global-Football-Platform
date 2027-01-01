@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SGX FOOTBALL AI | Global Football Platform</title>
+  <link rel="stylesheet" href="./assets/css/main.css" />
+  <link rel="stylesheet" href="./assets/css/chat.css" />
+  <link rel="stylesheet" href="./assets/css/dashboard.css" />
+  <link rel="stylesheet" href="./assets/css/responsive.css" />
+</head>
+<body>
+  <div class="sgx-app-shell">
+    <aside class="sgx-sidebar">
+      <div class="sgx-brand">
+        <div class="sgx-logo-mark">SGX</div>
+        <div>
+          <h1>SGX FOOTBALL AI</h1>
+          <span class="sgx-sub">Sky GateX Technology</span>
+        </div>
+      </div>
+
+      <button id="btn-new-chat" class="sgx-btn-gold">+ New Conversation</button>
+
+      <nav class="sgx-nav">
+        <button class="sgx-nav-item active" data-view="chat">AI Intelligence Chat</button>
+        <button class="sgx-nav-item" data-view="fans">Club Fan Rooms</button>
+        <button class="sgx-nav-item" data-view="live">Live Matches (20s Sync)</button>
+        <button class="sgx-nav-item" data-view="admin">Admin Dashboard</button>
+      </nav>
+
+      <div class="sgx-sidebar-section">
+        <label for="lang-select">Language</label>
+        <select id="lang-select" class="sgx-select">
+          <option value="en">English (EN)</option>
+          <option value="ar">العربية (AR)</option>
+          <option value="fr">Français (FR)</option>
+          <option value="de">Deutsch (DE)</option>
+        </select>
+      </div>
+
+      <div class="sgx-sidebar-section">
+        <div class="sgx-status-pill">
+          <span class="dot" id="supabase-dot"></span>
+          <span id="supabase-status-text">Checking Supabase...</span>
+        </div>
+        <div class="sgx-status-pill">
+          <span class="dot dot-gold"></span>
+          <span id="sync-status-text">Live Sync: 20s target</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="sgx-main">
+      <!-- AI Chat View -->
+      <section id="view-chat" class="sgx-view active">
+        <header class="sgx-topbar">
+          <div>
+            <h2 id="ui-header-title">Football Intelligence Assistant</h2>
+            <p class="sgx-muted" id="ui-header-sub">Historical coverage: 1960–2027 • Verified database & live sync</p>
+          </div>
+          <div class="sgx-topbar-actions">
+            <button id="btn-clear-chat" class="sgx-btn-ghost">Clear</button>
+          </div>
+        </header>
+
+        <div id="chat-messages" class="sgx-chat-messages">
+          <div class="sgx-welcome">
+            <h3>Welcome to SGX FOOTBALL AI</h3>
+            <p>Ask about live matches, tactical analysis, historical records (1960–2027), or head-to-head comparisons in English, Arabic, French, or German.</p>
+            <div class="sgx-quick-grid">
+              <button class="sgx-quick-card" data-prompt="Provide a pre-match tactical analysis for the next featured live match.">Match Analysis</button>
+              <button class="sgx-quick-card" data-prompt="Generate a statistical match prediction using Poisson and Elo models.">Match Prediction</button>
+              <button class="sgx-quick-card" data-prompt="Compare Real Madrid and Barcelona historical records since 1960.">Historical Football</button>
+              <button class="sgx-quick-card" data-prompt="Compare two top teams across goals, possession, and trophies.">Team Comparison</button>
+              <button class="sgx-quick-card" data-prompt="Compare career statistics of two iconic strikers.">Player Comparison</button>
+              <button class="sgx-quick-card" data-prompt="Show Brazil vs Argentina head-to-head history.">Head-to-Head</button>
+              <button class="sgx-quick-card" data-prompt="Analyze all currently active live matches and recent events.">Live Match Analysis</button>
+              <button class="sgx-quick-card" data-prompt="List all-time World Cup and Champions League records.">Football Records</button>
+              <button class="sgx-quick-card" data-prompt="Analyze the current standings and title race in a major league.">Competition Analysis</button>
+            </div>
+          </div>
+        </div>
+
+        <form id="chat-form" class="sgx-chat-input-bar">
+          <input id="chat-input" type="text" placeholder="Ask SGX Football AI about matches, players, teams, or records..." autocomplete="off" />
+          <button type="submit" class="sgx-btn-gold">Send</button>
+        </form>
+      </section>
+
+      <!-- Club Fan Rooms View -->
+      <section id="view-fans" class="sgx-view">
+        <header class="sgx-topbar">
+          <div>
+            <h2>Club Fan Chat Rooms</h2>
+            <p class="sgx-muted" id="fan-room-subtitle">Select a club room to chat with supporters</p>
+          </div>
+          <input id="fan-nickname" class="sgx-select" type="text" placeholder="Your fan nickname" value="Supporter" />
+        </header>
+
+        <div class="sgx-fan-layout">
+          <aside id="fan-room-list" class="sgx-fan-rooms"></aside>
+          <div class="sgx-fan-thread">
+            <div id="fan-messages" class="sgx-chat-messages"></div>
+            <form id="fan-form" class="sgx-chat-input-bar">
+              <input id="fan-input" type="text" placeholder="Message your club room..." autocomplete="off" />
+              <button type="submit" class="sgx-btn-gold">Post</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Matches View -->
+      <section id="view-live" class="sgx-view">
+        <header class="sgx-topbar">
+          <div>
+            <h2>Live Match Synchronization</h2>
+            <p class="sgx-muted">Last sync: <span id="live-last-sync">Never</span></p>
+          </div>
+          <button id="btn-refresh-live" class="sgx-btn-gold">Refresh Now</button>
+        </header>
+        <div id="live-matches-container" class="sgx-grid-cards"></div>
+      </section>
+
+      <!-- Admin Dashboard View -->
+      <section id="view-admin" class="sgx-view">
+        <header class="sgx-topbar">
+          <div>
+            <h2>Admin Monitoring Dashboard</h2>
+            <p class="sgx-muted">System status, 20s sync telemetry, and AI usage</p>
+          </div>
+        </header>
+        <div id="admin-metrics" class="sgx-grid-cards"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./assets/js/config.js"></script>
+  <script src="./assets/js/translations.js"></script>
+  <script src="./assets/js/supabase-connector.js"></script>
+  <script src="./assets/js/football-data.js"></script>
+  <script src="./assets/js/live-matches.js"></script>
+  <script src="./assets/js/ai-chat.js"></script>
+  <script src="./assets/js/fan-rooms.js"></script>
+  <script src="./assets/js/dashboard.js"></script>
+  <script src="./assets/js/app.js"></script>
+</body>
+</html>
