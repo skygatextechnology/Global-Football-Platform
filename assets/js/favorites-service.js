@@ -3,6 +3,15 @@ import { safeTeamLogoUrl } from "./history-team-images.js?v=provider-badges-v1";
 const STORAGE_KEY = "gfp_favorite_teams";
 export const MAX_FAVORITES = 25;
 
+const LIVE_STATUSES = new Set([
+  "live",
+  "first_half",
+  "halftime",
+  "second_half",
+  "extra_time",
+  "penalty_shootout"
+]);
+
 export function readFavorites(storage) {
   const raw = storage.getItem(STORAGE_KEY);
   if (raw === null) return [];
@@ -35,7 +44,7 @@ export function splitTeamMatches(matches, now = Date.now()) {
   for (const match of matches) {
     const time = Date.parse(match.kickoffAt);
     if (!Number.isFinite(time)) continue;
-    if (match.status === "live") live.push(match);
+    if (LIVE_STATUSES.has(match.status)) live.push(match);
     else if (match.status === "finished" && time <= now) recent.push(match);
     else if (match.status === "scheduled" && time >= now) upcoming.push(match);
   }

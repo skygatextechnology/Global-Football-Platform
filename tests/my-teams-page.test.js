@@ -14,6 +14,7 @@ test("searches, saves, displays and removes a favorite team", async () => {
   const elements = new Map();
   let barcelonaSearchAvailable = false;
   let barcelonaCountry = "England";
+  let fallbackProfileBlocked = false;
   let releaseDirectory;
   let directoryRequested = false;
   const directoryData = new Promise((resolve) => { releaseDirectory = resolve; });
@@ -68,6 +69,9 @@ test("searches, saves, displays and removes a favorite team", async () => {
         { name: "Al-Ahly", slug: "al-ahly", country: null, logo: "" },
         { name: "Al Ahly FC", slug: "al-ahly-fc", country: null, logo: "" }
       ] };
+      if (name === "Fallback FC") return { teams: [
+        { name: "Fallback FC", slug: "fallback-fc", country: "England", logo: "" }
+      ] };
       return { teams: [{
         name, slug: name.toLowerCase().replace(/\s+/g, "-"),
         country: name === "Barcelona" ? "" : "England", logo: ""
@@ -75,13 +79,18 @@ test("searches, saves, displays and removes a favorite team", async () => {
     } };
     if (requestUrl.pathname === "/functions/v1/provider-data-feed" &&
         requestUrl.searchParams.get("provider") === "sportscore" &&
-        requestUrl.searchParams.get("resource") === "team") return { ok: true, json: async () => {
+        requestUrl.searchParams.get("resource") === "team") {
       const slug = requestUrl.searchParams.get("slug");
+      if (slug === "fallback-fc" && fallbackProfileBlocked) {
+        return { ok: false, status: 403, json: async () => ({ error: "Provider HTTP 403" }) };
+      }
+      return { ok: true, json: async () => {
       const name = ({
         arsenal: "Arsenal",
         "manchester-city": "Manchester City",
         barcelona: "Barcelona",
         "al-ahly": "Al-Ahly",
+        "fallback-fc": "Fallback FC",
         "al-ahly-fc": "Al Ahly FC"
       })[slug];
       return {
@@ -97,6 +106,31 @@ test("searches, saves, displays and removes a favorite team", async () => {
         squad: [{ name: "Example Player", position: "Forward" }]
       };
     } };
+    }
+    if (requestUrl.pathname === "/functions/v1/highlightly-feed") return { ok: true, json: async () => ({
+      matches: [
+        {
+          id: "highlightly-live-fallback", country: "England", competition: "Example League",
+          home: "Fallback FC", away: "Live Opponent", status: "halftime",
+          kickoffAt: new Date(now - 20 * 60 * 1000).toISOString(), homeScore: 1, awayScore: 0,
+          homeLogo: "", awayLogo: "", minute: "45'"
+        },
+        {
+          id: "highlightly-finished-fallback", country: "England", competition: "Example League",
+          home: "Fallback FC", away: "Finished Opponent", status: "finished",
+          kickoffAt: new Date(now - 24 * 60 * 60 * 1000).toISOString(), homeScore: 2, awayScore: 1,
+          homeLogo: "", awayLogo: "", minute: ""
+        },
+        {
+          id: "highlightly-upcoming-fallback", country: "England", competition: "Example League",
+          home: "Fallback FC", away: "Upcoming Opponent", status: "scheduled",
+          kickoffAt: new Date(now + 24 * 60 * 60 * 1000).toISOString(), homeScore: null, awayScore: null,
+          homeLogo: "", awayLogo: "", minute: ""
+        }
+      ],
+      warnings: [],
+      truncated: false
+    }) };
     if (requestUrl.pathname === "/functions/v1/provider-data-feed" &&
         requestUrl.searchParams.get("provider") === "openligadb") return { ok: true, json: async () =>
       [{ teamName: "Arsenal", matches: 10, points: 20 }] };
@@ -129,7 +163,8 @@ test("searches, saves, displays and removes a favorite team", async () => {
     releaseDirectory({ countries: {
       England: [
         { names: ["Arsenal"], logo: "" },
-        { names: ["Manchester City"], logo: "" }
+        { names: ["Manchester City"], logo: "" },
+        { names: ["Fallback FC"], logo: "" }
       ],
       Spain: [{ names: ["Barcelona"], logo: "" }],
       Egypt: [{ names: ["Al Ahly SC"], logo: "" }]
@@ -231,6 +266,22 @@ test("searches, saves, displays and removes a favorite team", async () => {
     assert.match(element("teamContent").innerHTML, /history-arsenal-everton/);
     assert.match(element("teamContent").innerHTML, /Historical matches/);
     assert.match(element("teamContent").innerHTML, /Showing ١ archived matches for [٠-٩]{4}–[٠-٩]{4}/);
+    fallbackProfileBlocked = true;
+    element("teamCountry").value = "England";
+    element("teamCountry").listeners.change();
+    element("teamClub").value = "Fallback FC";
+    await element("teamSearchForm").listeners.submit({ preventDefault() {} });
+    const fallbackFavorite = JSON.parse(values.get("gfp_favorite_teams"))
+      .find((team) => team.name === "Fallback FC");
+    assert.match(fallbackFavorite.slug, /^local-/);
+    for (let attempt = 0; attempt < 100 && !element("teamContent").innerHTML.includes("id=highlightly-upcoming-fallback"); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.match(element("teamContent").innerHTML, /Live matches/);
+    assert.match(element("teamContent").innerHTML, /id=highlightly-live-fallback/);
+    assert.match(element("teamContent").innerHTML, /id=highlightly-finished-fallback/);
+    assert.match(element("teamContent").innerHTML, /id=highlightly-upcoming-fallback/);
+    assert.match(element("teamContent").innerHTML, /Showing available team matches from Highlightly/);
   } finally {
     APP_CONFIG.supabaseAnonKey = originals.supabaseAnonKey;
     for (const [name, value] of Object.entries(originals)) {

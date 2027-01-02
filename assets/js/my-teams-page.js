@@ -7,8 +7,9 @@ import {
   getLocalizedTeamName
 } from "./team-name-localization.js?v=arabic-all-results-v1";
 import { fetchSportScoreTeam, searchSportScoreTeams } from "./sportscore-service.js?v=persistent-provider-cache-v1";
+import { fetchHighlightlyMatches } from "./highlightly-service.js?v=my-teams-source-fallback-v1";
 import { loadClubDirectory, safeTeamLogoUrl } from "./history-team-images.js?v=my-teams-v3";
-import { MAX_FAVORITES, readFavorites, saveFavorites, splitTeamMatches } from "./favorites-service.js?v=my-teams-v2";
+import { MAX_FAVORITES, readFavorites, saveFavorites, splitTeamMatches } from "./favorites-service.js?v=my-teams-live-status-v1";
 import { fetchPremierLeagueStandings } from "./standings-service.js?v=persistent-provider-cache-v1";
 import { dedupedFetch } from "./cache-service.js";
 import { buildDecades, fetchHistoricalRecords } from "./history-service.js";
@@ -28,6 +29,7 @@ let historyRequest = 0;
 let historyDecade = "";
 let teamHistory = null;
 const localProviderSlugs = new Map();
+const TRANSLATION_VERSION = "my-teams-source-fallback-v1";
 
 const text = (key, fallback) => escapeHtml(t(key, fallback));
 
@@ -295,6 +297,13 @@ function addLocalFavorite(country, name) {
   renderSearch();
   renderFavorites();
   renderProfile();
+  const request = ++profileRequest;
+  loadAlternateTeamProfile(team, request, team.slug).then((alternate) => {
+    if (!alternate || request !== profileRequest || selectedSlug !== team.slug) return;
+    profile = alternate.profile;
+    profileStatus = alternate.status;
+    renderProfile();
+  });
 }
 
 function storageError(error) {
@@ -343,6 +352,30 @@ async function resolveLocalFavorite(team, request, slug) {
   return verified.length === 1 ? verified[0] : null;
 }
 
+async function loadAlternateTeamProfile(team, request, slug) {
+  try {
+    const result = await fetchHighlightlyMatches();
+    if (request !== profileRequest || selectedSlug !== slug) return null;
+    const teamKey = normalizeClubName(team.name);
+    const matches = result.matches.filter((match) =>
+      normalizeClubName(match.home) === teamKey || normalizeClubName(match.away) === teamKey
+    );
+    if (!matches.length) return null;
+    return {
+      profile: { team, matches, squad: [] },
+      status: t(
+        "my_teams_alternate_source",
+        "Showing available team matches from Highlightly; coverage and refresh timing may vary."
+      )
+    };
+  } catch (error) {
+    if (request === profileRequest && selectedSlug === slug) {
+      console.error("Unable to load alternate match data for team:", error);
+    }
+    return null;
+  }
+}
+
 async function loadTeam(slug, refresh = false) {
   if (selectedSlug !== slug) {
     historyRequest += 1;
@@ -364,27 +397,31 @@ async function loadTeam(slug, refresh = false) {
     standingError = false;
     renderFavorites();
     renderProfile();
+    let result = null;
     try {
       const providerSlug = localProviderSlugs.get(slug);
-      const result = providerSlug
+      result = providerSlug
         ? await fetchSportScoreTeam(providerSlug)
         : await resolveLocalFavorite(team, request, slug);
-      if (request !== profileRequest || selectedSlug !== slug) return;
-      if (result) {
-        profile = result.data;
-        localProviderSlugs.set(slug, result.data.team.slug);
-        profileStatus = result.stale || result.data.invalid
-          ? t("my_teams_partial", "Some team data may be delayed or incomplete.")
-          : "";
-      } else {
-        profileStatus = t(
-          "my_teams_local_data_unavailable",
-          "This team is saved locally, but no verified live or fixture profile was found. Try again later."
-        );
-      }
     } catch (error) {
       if (request !== profileRequest || selectedSlug !== slug) return;
       console.error("Unable to load provider data for saved team:", error);
+    }
+    if (request !== profileRequest || selectedSlug !== slug) return;
+    const alternate = !result || result.stale || result.data.invalid || !result.data.matches.length
+      ? await loadAlternateTeamProfile(team, request, slug)
+      : null;
+    if (request !== profileRequest || selectedSlug !== slug) return;
+    if (alternate) {
+      profile = alternate.profile;
+      profileStatus = alternate.status;
+    } else if (result) {
+      profile = result.data;
+      localProviderSlugs.set(slug, result.data.team.slug);
+      profileStatus = result.stale || result.data.invalid || !result.data.matches.length
+        ? t("my_teams_partial", "Some team data may be delayed or incomplete.")
+        : "";
+    } else {
       profileStatus = t(
         "my_teams_local_data_unavailable",
         "This team is saved locally, but no verified live or fixture profile was found. Try again later."
@@ -406,8 +443,20 @@ async function loadTeam(slug, refresh = false) {
   try {
     const result = await fetchSportScoreTeam(slug);
     if (request !== profileRequest) return;
+    if (result.stale || result.data.invalid || !result.data.matches.length) {
+      const alternate = await loadAlternateTeamProfile(result.data.team, request, slug);
+      if (request !== profileRequest) return;
+      if (alternate) {
+        profile = alternate.profile;
+        standing = null;
+        standingError = false;
+        profileStatus = alternate.status;
+        renderProfile();
+        return;
+      }
+    }
     profile = result.data;
-    profileStatus = result.stale || result.data.invalid
+    profileStatus = result.stale || result.data.invalid || !result.data.matches.length
       ? t("my_teams_partial", "Some team data may be delayed or incomplete.")
       : "";
     if (profile.team.country === "England" && profile.matches.some((match) => match.competition === "English Premier League")) {
@@ -429,7 +478,17 @@ async function loadTeam(slug, refresh = false) {
   } catch (error) {
     if (request !== profileRequest) return;
     console.error("Unable to load team:", error);
-    profileStatus = t("my_teams_load_error", "Team data could not be loaded. Please try again.");
+    const favorite = favorites.find((team) => team.slug === slug);
+    const alternate = favorite ? await loadAlternateTeamProfile(favorite, request, slug) : null;
+    if (request !== profileRequest) return;
+    if (alternate) {
+      profile = alternate.profile;
+      standing = null;
+      standingError = false;
+      profileStatus = alternate.status;
+    } else {
+      profileStatus = t("my_teams_load_error", "Team data could not be loaded. Please try again.");
+    }
   }
   renderProfile();
 }
@@ -471,7 +530,7 @@ async function bootstrap() {
     storageError(error);
   }
   const [languageResult, directoryResult] = await Promise.allSettled([
-    loadLanguage(language.value, { version: "my-teams-provider-link-v2" }),
+    loadLanguage(language.value, { version: TRANSLATION_VERSION }),
     loadClubDirectory()
   ]);
   if (languageResult.status === "rejected") throw languageResult.reason;
@@ -496,7 +555,7 @@ async function bootstrap() {
 
   document.getElementById("themeToggleBtn").addEventListener("click", toggleTheme);
   language.addEventListener("change", async () => {
-    await loadLanguage(language.value, { version: "my-teams-provider-link-v2" });
+    await loadLanguage(language.value, { version: TRANSLATION_VERSION });
     renderCountryOptions();
     renderFavorites();
     renderSearch();

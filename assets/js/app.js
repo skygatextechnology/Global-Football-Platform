@@ -3,7 +3,7 @@ import { initializeHeaderAuth } from "./header-auth.js?v=dashboard-header-auth-v
 import { initTheme, toggleTheme } from "./theme-service.js";
 import { getSavedLanguage, loadLanguage, t } from "./translation-service.js";
 import { fetchMatches, fetchUpcomingMatches, getUpcomingWindow, isUpcomingMatch, mergeMatchSources } from "./match-service.js?v=spanish-league-live-fallback-v1";
-import { subscribeToLiveMatchUpdates } from "./live-service.js?v=live-refresh-20s-v2";
+import { subscribeToLiveMatchUpdates } from "./live-service.js?v=live-highlightly-v3";
 import { escapeHtml, formatDigits, formatKickoffTime, formatMatchDate, formatNumber, formatScore, groupMatchesByCompetition } from "./utils.js?v=arabic-all-results-v1";
 import { getRouteParams, syncUrlParams } from "./router.js";
 import { fetchStandingsForLeague } from "./standings-service.js?v=multi-provider-standings-v1";
