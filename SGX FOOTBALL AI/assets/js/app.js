@@ -73,7 +73,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     card.addEventListener("click", () => window.SGXChat.send(card.dataset.prompt, langSelect.value));
   });
 
-  document.getElementById("btn-clear-chat").addEventListener("click", () => window.SGXChat.clear());
+  document.getElementById("btn-clear-chat").addEventListener("click", () => window.location.reload());
   document.getElementById("btn-new-chat").addEventListener("click", () => window.SGXChat.clear());
   document.getElementById("btn-refresh-live").addEventListener("click", () => window.SGXLive.refresh());
 });

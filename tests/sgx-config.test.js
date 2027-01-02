@@ -228,3 +228,61 @@ test("SGX checks its Supabase AI Chat function when no FastAPI URL is configured
   assert.equal(requestedFunction, "sgx-chat");
   assert.equal(getElementById("backend-status-text").textContent, "AI Chat: connected");
 });
+
+test("SGX Clear reloads the page while New Conversation only clears chat", async () => {
+  const elements = new Map();
+  const listeners = new Map();
+  let onReady;
+  let reloadCount = 0;
+  let clearCount = 0;
+  const getElementById = id => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        hidden: false,
+        classList: { add() {} },
+        addEventListener(event, callback) {
+          listeners.set(`${id}:${event}`, callback);
+        },
+        textContent: "",
+        title: ""
+      });
+    }
+    return elements.get(id);
+  };
+  const document = {
+    addEventListener(event, callback) {
+      if (event === "DOMContentLoaded") onReady = callback;
+    },
+    getElementById,
+    querySelectorAll() {
+      return [];
+    }
+  };
+  const window = {
+    SGXSupabase: {
+      init: () => ({ connected: true, mode: "test" }),
+      getSession: async () => ({ user: { email_confirmed_at: "2027-01-01T00:00:00Z" } })
+    },
+    location: { reload() { reloadCount += 1; } },
+    SGXDashboard: { render() {} },
+    SGXChat: { clear() { clearCount += 1; } },
+    SGXLive: { render() {}, refresh() {}, start() {} },
+    SGXFanRooms: { loadRooms() {} },
+    SGX_I18N: { en: { title: "Test", placeholder: "Ask" } },
+    SGX_CONFIG: { BACKEND_API_BASE: "/api", apiUrl: path => `/api/${path}` }
+  };
+
+  runInNewContext(appSource, {
+    document,
+    window,
+    fetch: async () => ({ ok: true })
+  });
+  await onReady();
+  listeners.get("btn-clear-chat:click")();
+  assert.equal(reloadCount, 1);
+  assert.equal(clearCount, 0);
+
+  listeners.get("btn-new-chat:click")();
+  assert.equal(reloadCount, 1);
+  assert.equal(clearCount, 1);
+});

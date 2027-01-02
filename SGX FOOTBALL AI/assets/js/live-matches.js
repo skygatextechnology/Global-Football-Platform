@@ -2,6 +2,24 @@ window.SGXLive = (function () {
   let timer = null;
   let latestMatches = [];
 
+  function setSyncStatus(status, detail = "") {
+    const dot = document.getElementById("sync-status-dot");
+    const label = document.getElementById("sync-status-text");
+    if (!dot || !label) return;
+
+    dot.classList.remove("dot-ok", "dot-err", "dot-gold");
+    const statusClass = status === "connected" ? "dot-ok"
+      : status === "unavailable" ? "dot-err"
+        : "dot-gold";
+    dot.classList.add(statusClass);
+    label.textContent = status === "connected"
+      ? "Live Sync: connected (20s target)"
+      : status === "unavailable"
+        ? "Live Sync: unavailable"
+        : "Live Sync: checking";
+    label.title = detail;
+  }
+
   function formatScoreValue(value) {
     const numericValue = Number(value);
     return document.getElementById("lang-select")?.value === "ar" && Number.isFinite(numericValue)
@@ -59,9 +77,11 @@ window.SGXLive = (function () {
     const container = document.getElementById("live-matches-container");
     const lastSyncEl = document.getElementById("live-last-sync");
     const aiStatusEl = document.getElementById("live-ai-status");
+    setSyncStatus("checking");
     try {
       const data = await window.SGXFootballData.fetchLiveMatches();
       latestMatches = data.matches || [];
+      setSyncStatus("connected");
       lastSyncEl.textContent = data.last_sync || new Date().toLocaleTimeString();
       const aiUpdate = data.ai_update || {};
       if (aiUpdate.status === "ready" || aiUpdate.status === "no_live_matches") {
@@ -73,11 +93,13 @@ window.SGXLive = (function () {
       }
       renderMatches(container, latestMatches);
     } catch (err) {
+      setSyncStatus("unavailable", err.message);
       showMessage(container, err.message);
     }
   }
 
   function start() {
+    setSyncStatus("checking");
     refresh();
     if (timer) clearInterval(timer);
     timer = setInterval(refresh, window.SGX_CONFIG.LIVE_SYNC_INTERVAL_MS);
