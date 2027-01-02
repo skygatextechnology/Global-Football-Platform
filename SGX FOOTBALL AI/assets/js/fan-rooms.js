@@ -1,69 +1,233 @@
 window.SGXFanRooms = (function () {
+  const FAVORITES_KEY = "gfp_favorite_teams";
   let rooms = [];
+  let favoriteTeams = [];
   let activeSlug = "real-madrid";
   let pollTimer = null;
   let realtimeChannel = null;
+  let roomButtons = [];
+  let favoritePickerBound = false;
+
+  async function invoke(action, values = {}) {
+    const client = window.SGXSupabase?.getClient?.();
+    if (!client?.functions?.invoke) {
+      throw new Error("Supabase is unavailable. Please try again later.");
+    }
+
+    const { data, error } = await client.functions.invoke("sgx-fan-rooms", {
+      body: { action, ...values }
+    });
+    if (error) {
+      let message = error.message || "The fan rooms service is unavailable.";
+      if (error.context && typeof error.context.clone === "function") {
+        try {
+          const responseBody = await error.context.clone().json();
+          if (typeof responseBody?.error === "string") message = responseBody.error;
+        } catch {
+          // Keep the SDK error when the response has no JSON error body.
+        }
+      }
+      throw new Error(message);
+    }
+    if (data?.error) throw new Error(data.error);
+    return data || {};
+  }
+
+  function readFavoriteTeams() {
+    try {
+      const entries = JSON.parse(window.localStorage.getItem(FAVORITES_KEY) || "[]");
+      if (!Array.isArray(entries)) throw new Error("Saved favorites are not a list.");
+      return {
+        teams: entries.slice(0, 25).filter(team =>
+          typeof team?.name === "string" && team.name.trim() &&
+          team.name.length <= 200 &&
+          typeof team.slug === "string" &&
+          /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(team.slug)
+        ),
+        error: null
+      };
+    } catch (error) {
+      console.error("Could not read saved favorite teams:", error);
+      return { teams: [], error: "Saved favorite teams could not be loaded." };
+    }
+  }
+
+  function setFavoriteStatus(message) {
+    const status = document.getElementById("fan-favorite-status");
+    if (status) status.textContent = message;
+  }
+
+  function renderFavoritePicker(error) {
+    const picker = document.getElementById("fan-favorite-team");
+    if (!picker) return;
+
+    picker.replaceChildren();
+    const prompt = document.createElement("option");
+    prompt.value = "";
+    prompt.textContent = favoriteTeams.length ? "Choose a favorite team" : "No favorite teams saved";
+    picker.appendChild(prompt);
+
+    favoriteTeams.forEach(team => {
+      const option = document.createElement("option");
+      option.value = team.slug;
+      option.textContent = team.name;
+      picker.appendChild(option);
+    });
+    picker.disabled = favoriteTeams.length === 0;
+    picker.value = favoriteTeams[0]?.slug || "";
+
+    if (!favoritePickerBound) {
+      picker.addEventListener("change", () => {
+        const team = favoriteTeams.find(candidate => candidate.slug === picker.value);
+        if (team) openFavoriteRoom(team);
+      });
+      favoritePickerBound = true;
+    }
+
+    setFavoriteStatus(error || (favoriteTeams.length
+      ? "Choose one of your saved teams to open its fan room."
+      : "Add favorite teams on My Teams to choose a club room."));
+  }
+
+  function renderRooms() {
+    const listEl = document.getElementById("fan-room-list");
+    listEl.replaceChildren();
+    roomButtons = [];
+
+    rooms.forEach(room => {
+      const button = document.createElement("button");
+      button.className = `sgx-fan-room-btn${room.slug === activeSlug ? " active" : ""}`;
+      button.dataset.slug = room.slug;
+      button.addEventListener("click", () => selectRoom(room.slug));
+
+      const name = document.createElement("strong");
+      name.textContent = room.club_name;
+      button.appendChild(name);
+
+      if (favoriteTeams.some(team => team.slug === room.slug)) {
+        const favorite = document.createElement("span");
+        favorite.className = "sgx-fan-room-favorite";
+        favorite.textContent = "Your favorite";
+        button.appendChild(favorite);
+      }
+
+      const league = document.createElement("span");
+      league.textContent = room.league || "Club";
+      button.appendChild(league);
+      listEl.appendChild(button);
+      roomButtons.push(button);
+    });
+  }
 
   async function loadRooms() {
     const listEl = document.getElementById("fan-room-list");
+    const favorites = readFavoriteTeams();
+    favoriteTeams = favorites.teams;
+    renderFavoritePicker(favorites.error);
+
     try {
-      const res = await fetch(window.SGX_CONFIG.apiUrl("fan-rooms"));
-      if (!res.ok) throw new Error(`Fan rooms endpoint returned HTTP ${res.status}.`);
-      const data = await res.json();
-      rooms = data.rooms || [];
-      if (rooms.length === 0) {
-        listEl.textContent = "No fan rooms are available.";
-        document.getElementById("fan-messages").textContent = "";
-        return;
-      }
-    } catch (err) {
+      const data = await invoke("list_rooms");
+      rooms = Array.isArray(data.rooms) ? data.rooms : [];
+    } catch (error) {
       rooms = [];
-      listEl.textContent = `Unable to load fan rooms: ${err.message}`;
+      listEl.textContent = `Unable to load fan rooms: ${error.message}`;
       document.getElementById("fan-messages").textContent = "";
       return;
     }
 
-    listEl.innerHTML = rooms.map(r => `
-      <button class="sgx-fan-room-btn ${r.slug === activeSlug ? "active" : ""}" data-slug="${r.slug}">
-        <strong>${r.club_name}</strong>
-        <span>${r.league || "Club"}</span>
-      </button>
-    `).join("");
+    const firstFavorite = favoriteTeams[0];
+    if (firstFavorite) {
+      try {
+        await ensureFavoriteRoom(firstFavorite);
+        activeSlug = firstFavorite.slug;
+      } catch (error) {
+        setFavoriteStatus(`Unable to open ${firstFavorite.name}: ${error.message}`);
+      }
+    } else {
+      activeSlug = rooms.some(room => room.slug === "real-madrid")
+        ? "real-madrid"
+        : rooms[0]?.slug || "";
+    }
 
-    listEl.querySelectorAll(".sgx-fan-room-btn").forEach(btn => {
-      btn.addEventListener("click", () => selectRoom(btn.dataset.slug));
+    if (rooms.length === 0) {
+      listEl.textContent = "No fan rooms are available. Check the Supabase fan rooms setup.";
+      document.getElementById("fan-messages").textContent = "";
+      return;
+    }
+
+    renderRooms();
+    await selectRoom(activeSlug || rooms[0].slug);
+  }
+
+  async function ensureFavoriteRoom(team) {
+    const data = await invoke("ensure_room", {
+      room_slug: team.slug,
+      club_name: team.name.trim(),
+      league: typeof team.country === "string" && team.country.trim()
+        ? team.country.trim()
+        : "Club"
     });
+    const room = data.room;
+    if (!room?.slug) throw new Error("The fan room could not be created.");
+    const existingIndex = rooms.findIndex(candidate => candidate.slug === room.slug);
+    if (existingIndex < 0) rooms.push(room);
+    else rooms[existingIndex] = room;
+    renderRooms();
+  }
 
-    await selectRoom(activeSlug);
+  async function openFavoriteRoom(team) {
+    try {
+      await ensureFavoriteRoom(team);
+      await selectRoom(team.slug);
+      setFavoriteStatus(`Showing your favorite team: ${team.name}.`);
+    } catch (error) {
+      setFavoriteStatus(`Unable to open ${team.name}: ${error.message}`);
+    }
   }
 
   async function fetchMessages() {
     const box = document.getElementById("fan-messages");
+    if (!activeSlug) return;
     try {
-      const res = await fetch(window.SGX_CONFIG.apiUrl(`fan-rooms/${encodeURIComponent(activeSlug)}/messages`));
-      if (!res.ok) throw new Error(`Fan messages endpoint returned HTTP ${res.status}.`);
-      const data = await res.json();
-      const msgs = data.messages || [];
-      box.innerHTML = msgs.length
-        ? msgs.map(m => `
-            <div class="sgx-msg sgx-msg-ai">
-              <strong>${m.sender_name || "Fan"}</strong>
-              <div>${m.message}</div>
-              <div class="sgx-msg-meta">${m.created_at || ""}</div>
-            </div>
-          `).join("")
-        : `<p class="sgx-muted">No messages yet in this club room. Start the conversation.</p>`;
+      const data = await invoke("list_messages", { room_slug: activeSlug });
+      const messages = Array.isArray(data.messages) ? data.messages : [];
+      box.replaceChildren();
+      if (messages.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "sgx-muted";
+        empty.textContent = "No messages yet in this club room. Start the conversation.";
+        box.appendChild(empty);
+      } else {
+        messages.forEach(message => {
+          const item = document.createElement("div");
+          item.className = "sgx-msg sgx-msg-ai";
+
+          const sender = document.createElement("strong");
+          sender.textContent = message.sender_name || "Fan";
+          item.appendChild(sender);
+
+          const text = document.createElement("div");
+          text.textContent = message.message || "";
+          item.appendChild(text);
+
+          const metadata = document.createElement("div");
+          metadata.className = "sgx-msg-meta";
+          metadata.textContent = message.created_at || "";
+          item.appendChild(metadata);
+          box.appendChild(item);
+        });
+      }
       box.scrollTop = box.scrollHeight;
-    } catch (err) {
-      box.innerHTML = `<p class="sgx-muted">Unable to load fan messages: ${err.message}</p>`;
+    } catch (error) {
+      box.textContent = `Unable to load fan messages: ${error.message}`;
     }
   }
 
   function subscribeRealtime() {
-    const sb = window.SGXSupabase?.getClient?.();
-    if (!sb || typeof sb.channel !== "function") return;
-    if (realtimeChannel) sb.removeChannel(realtimeChannel);
-    realtimeChannel = sb
+    const client = window.SGXSupabase?.getClient?.();
+    if (!client || typeof client.channel !== "function") return;
+    if (realtimeChannel) client.removeChannel(realtimeChannel);
+    realtimeChannel = client
       .channel(`fan-room-${activeSlug}`)
       .on(
         "postgres_changes",
@@ -74,14 +238,18 @@ window.SGXFanRooms = (function () {
   }
 
   async function selectRoom(slug) {
+    if (!slug) return;
     activeSlug = slug;
-    const room = rooms.find(r => r.slug === slug);
+    const room = rooms.find(candidate => candidate.slug === slug);
     document.getElementById("fan-room-subtitle").textContent =
       room ? `${room.club_name} Fan Room (${room.league || "Club"})` : slug;
 
-    document.querySelectorAll(".sgx-fan-room-btn").forEach(b => {
-      b.classList.toggle("active", b.dataset.slug === slug);
+    roomButtons.forEach(button => {
+      button.classList.toggle("active", button.dataset.slug === slug);
     });
+
+    const picker = document.getElementById("fan-favorite-team");
+    if (picker) picker.value = favoriteTeams.some(team => team.slug === slug) ? slug : "";
 
     await fetchMessages();
     subscribeRealtime();
@@ -94,29 +262,17 @@ window.SGXFanRooms = (function () {
     const box = document.getElementById("fan-messages");
     const sender = document.getElementById("fan-nickname").value.trim();
     try {
-      const authHeaders = await window.SGXSupabase.getAuthHeaders();
-      const res = await fetch(window.SGX_CONFIG.apiUrl(`fan-rooms/${encodeURIComponent(activeSlug)}/messages`), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders },
-        body: JSON.stringify({ sender_name: sender || null, message: text })
+      await invoke("post_message", {
+        room_slug: activeSlug,
+        sender_name: sender || null,
+        message: text
       });
-
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 401 || res.status === 403) {
-        const warn = document.createElement("p");
-        warn.className = "sgx-muted";
-        warn.textContent = data.detail || "Only verified registered users can post in club fan rooms.";
-        box.appendChild(warn);
-        box.scrollTop = box.scrollHeight;
-        return;
-      }
-      if (!res.ok) throw new Error(data.detail || `Fan message endpoint returned HTTP ${res.status}.`);
       await fetchMessages();
-    } catch (err) {
-      const warn = document.createElement("p");
-      warn.className = "sgx-muted";
-      warn.textContent = `Unable to post message: ${err.message}`;
-      box.appendChild(warn);
+    } catch (error) {
+      const warning = document.createElement("p");
+      warning.className = "sgx-muted";
+      warning.textContent = `Unable to post message: ${error.message}`;
+      box.appendChild(warning);
       box.scrollTop = box.scrollHeight;
     }
   }

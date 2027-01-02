@@ -109,6 +109,12 @@
           <input id="fan-nickname" class="sgx-select" type="text" placeholder="Your fan nickname" value="Supporter" />
         </header>
 
+        <div class="sgx-favorite-room-picker">
+          <label for="fan-favorite-team">Open a room for your favorite team</label>
+          <select id="fan-favorite-team" class="sgx-select"></select>
+          <p id="fan-favorite-status" class="sgx-muted" role="status" aria-live="polite"></p>
+        </div>
+
         <div class="sgx-fan-layout">
           <aside id="fan-room-list" class="sgx-fan-rooms"></aside>
           <div class="sgx-fan-thread">
@@ -157,7 +163,7 @@
   <script src="./assets/js/football-data.js"></script>
   <script src="./assets/js/live-matches.js?v=arabic-all-results-v1"></script>
   <script src="./assets/js/ai-chat.js?v=web-search-current-context-v1"></script>
-  <script src="./assets/js/fan-rooms.js"></script>
+  <script src="./assets/js/fan-rooms.js?v=supabase-fan-rooms-favorites-v1"></script>
   <script src="./assets/js/dashboard.js"></script>
   <script src="./assets/js/app.js?v=verified-account-arabic-v1"></script>
   <script type="module">

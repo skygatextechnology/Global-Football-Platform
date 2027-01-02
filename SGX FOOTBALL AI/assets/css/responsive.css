@@ -98,6 +98,8 @@
   .sgx-msg { max-width: 90%; }
   .sgx-grid-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 16px; }
   .sgx-live-ai-update { margin: 14px 16px 0; }
+  .sgx-favorite-room-picker { grid-template-columns: 1fr; padding: 10px 16px; }
+  .sgx-favorite-room-picker .sgx-muted { grid-column: 1; }
   .sgx-fan-layout { min-height: 0; flex-direction: column; }
   .sgx-fan-rooms {
     width: 100%;

@@ -42,4 +42,13 @@
 }
 .sgx-fan-room-btn span { font-size: 0.72rem; color: var(--sgx-muted); }
 .sgx-fan-room-btn.active { border-color: var(--sgx-gold); color: var(--sgx-gold); }
+.sgx-fan-room-favorite { color: var(--sgx-gold) !important; }
+.sgx-favorite-room-picker {
+  display: grid; grid-template-columns: auto minmax(180px, 320px);
+  align-items: center; gap: 8px 14px; padding: 12px 24px;
+  border-bottom: 1px solid var(--sgx-border);
+}
+.sgx-favorite-room-picker label { font-weight: 600; }
+.sgx-favorite-room-picker .sgx-select { width: 100%; }
+.sgx-favorite-room-picker .sgx-muted { grid-column: 1 / -1; margin: 0; }
 .sgx-fan-thread { flex: 1; display: flex; flex-direction: column; min-width: 0; }
