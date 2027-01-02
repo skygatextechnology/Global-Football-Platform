@@ -18,6 +18,7 @@ const FLAG_ALIASES = {
 const LOGO_HOSTS = new Set([
   "a.espncdn.com",
   "assets.dfb.de",
+  "cdn.sportmonks.com",
   "crests.football-data.org",
   "highlightly.net",
   "i.imgur.com",

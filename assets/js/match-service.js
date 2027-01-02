@@ -4,6 +4,7 @@ import { dedupedFetch } from "./cache-service.js";
 import { fetchOpenFootballHistoryYear } from "./history-service.js?v=persistent-provider-cache-v1";
 import { safeTeamLogoUrl } from "./history-team-images.js?v=dashboard-images-v1";
 import { fetchProviderData } from "./provider-data-service.js?v=persistent-provider-cache-v1";
+import { fetchSportmonksMatches } from "./sportmonks-service.js?v=sportmonks-source-v1";
 
 const SUPABASE_FUNCTIONS_URL = "https://nwxqwsoquzwybtkuyhjz.supabase.co/functions/v1/football-feed";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tManoAIDLFu3WhvgLVRuaw_-An0GZtr";
@@ -734,6 +735,14 @@ export async function fetchMatches({ date, includeLive = false } = {}) {
           APP_CONFIG.liveRefreshIntervalMs
         )
         : Promise.resolve([])
+    },
+    {
+      name: "Sportmonks",
+      fetch: () => fetchProviderWithCooldown(
+        `Sportmonks:${includeLive ? "live:" : ""}${date || "recent"}`,
+        () => fetchSportmonksMatches({ date, includeLive }),
+        includeLive ? APP_CONFIG.liveRefreshIntervalMs : APP_CONFIG.providerRefreshIntervalMs
+      )
     },
     {
       name: "football-data.org",

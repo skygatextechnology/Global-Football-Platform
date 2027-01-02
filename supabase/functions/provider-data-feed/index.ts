@@ -11,6 +11,8 @@ const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const SPORT_SCORE_URL = "https://sportscore.com/api/v1";
 const ESPN_URL = "https://site.api.espn.com/apis/site/v2/sports/soccer";
 const OPEN_LIGA_URL = "https://api.openligadb.de";
+const SPORTMONKS_URL = "https://api.sportmonks.com/v3/football";
+const SPORTMONKS_MAX_PAGES = 20;
 
 function isAllowedOrigin(origin: string | null) {
   if (origin === "https://skygatextechnology.github.io") return true;
@@ -52,10 +54,37 @@ function isValidEspnDate(value: string) {
   return isValidDate(date);
 }
 
-async function fetchJson(url: string) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+async function fetchJson(url: string, init: RequestInit = {}) {
+  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(20000) });
   if (!response.ok) throw new Error(`Provider HTTP ${response.status}`);
   return await response.json();
+}
+
+async function fetchSportmonksPages(url: URL) {
+  const token = Deno.env.get("SPORTMONKS_API_TOKEN");
+  if (!token) throw new Error("Sportmonks API token is not configured");
+
+  const matches = [];
+  let cursor = "";
+  for (let page = 0; page < SPORTMONKS_MAX_PAGES; page += 1) {
+    const pageUrl = new URL(url);
+    if (cursor) pageUrl.searchParams.set("cursor", cursor);
+    const response = await fetch(pageUrl, {
+      headers: { Authorization: token },
+      signal: AbortSignal.timeout(20000)
+    });
+    if (!response.ok) throw new Error(`Sportmonks HTTP ${response.status}`);
+
+    const payload = await response.json();
+    if (!Array.isArray(payload?.data)) throw new Error("Sportmonks returned an invalid fixture list");
+    matches.push(...payload.data);
+    if (payload.pagination?.has_more !== true) return { ...payload, data: matches };
+    if (typeof payload.pagination.next_cursor !== "string" || !payload.pagination.next_cursor) {
+      throw new Error("Sportmonks returned an invalid pagination cursor");
+    }
+    cursor = payload.pagination.next_cursor;
+  }
+  throw new Error(`Sportmonks fixture response exceeded the ${SPORTMONKS_MAX_PAGES}-page limit`);
 }
 
 async function reserveProviderRequest(provider: string) {
@@ -85,6 +114,8 @@ function validatePayload(provider: string, resource: string, payload: any) {
     throw new Error("ESPN returned an invalid scoreboard");
   } else if (provider === "espn" && resource === "summary" && (!payload || typeof payload !== "object")) {
     throw new Error("ESPN returned invalid match details");
+  } else if (provider === "sportmonks" && !Array.isArray(payload?.data)) {
+    throw new Error("Sportmonks returned an invalid fixture list");
   }
 }
 
@@ -177,6 +208,36 @@ async function loadProviderData(params: URLSearchParams) {
     } else {
       throw new Error("Unsupported ESPN resource");
     }
+  } else if (provider === "sportmonks") {
+    if (resource === "live") {
+      url = new URL(`${SPORTMONKS_URL}/livescores/inplay`);
+      ttlMs = 20_000;
+      cacheKey = "live";
+    } else if (resource === "fixtures") {
+      const date = params.get("date") || "";
+      if (date && !isValidDate(date)) throw new Error("Invalid Sportmonks fixture date");
+
+      if (date) {
+        url = new URL(`${SPORTMONKS_URL}/fixtures/date/${date}`);
+        cacheKey = `fixtures:${date}`;
+        const today = new Date().toISOString().slice(0, 10);
+        ttlMs = date === today ? 60_000 : date < today ? 5 * 60_000 : 10 * 60_000;
+      } else {
+        const start = new Date();
+        start.setUTCDate(start.getUTCDate() - 10);
+        const end = new Date();
+        end.setUTCDate(end.getUTCDate() + 14);
+        const startDate = start.toISOString().slice(0, 10);
+        const endDate = end.toISOString().slice(0, 10);
+        url = new URL(`${SPORTMONKS_URL}/fixtures/between/${startDate}/${endDate}`);
+        cacheKey = `fixtures:${startDate}:${endDate}`;
+        ttlMs = 60_000;
+      }
+    } else {
+      throw new Error("Unsupported Sportmonks resource");
+    }
+    url.searchParams.set("include", "participants;scores;state;league;periods");
+    url.searchParams.set("per_page", "50");
   } else {
     throw new Error("Unsupported provider");
   }
@@ -188,7 +249,9 @@ async function loadProviderData(params: URLSearchParams) {
     cacheKey,
     ttlMs,
     async () => {
-      const payload = await fetchJson(url.toString());
+      const payload = provider === "sportmonks"
+        ? await fetchSportmonksPages(url)
+        : await fetchJson(url.toString());
       validatePayload(provider, resource, payload);
       return payload;
     },
