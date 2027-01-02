@@ -68,6 +68,7 @@ test("the public account page provides Supabase sign-in and registration", async
   assert.match(script, /login-with-username/);
   assert.match(script, /action: "login"/);
   assert.match(script, /action: "reset_password"/);
+  assert.match(script, /setSession[\s\S]*if \(!returnToSgx\) \{\s*window\.location\.replace\(new URL\("\.\/matches\.html", window\.location\.href\)\.href\);\s*\}/);
   assert.doesNotMatch(script, /auth\.signInWithPassword|resetPasswordForEmail/);
   assert.match(script, /getSupabaseClient/);
   assert.match(script, /next", "sgx"/);

@@ -116,6 +116,9 @@ async function handleLogin(event) {
     });
     if (error) throw error;
     showStatus("Signed in successfully.", "success");
+    if (!returnToSgx) {
+      window.location.replace(new URL("./matches.html", window.location.href).href);
+    }
   } catch (error) {
     showStatus(error.message || "Sign-in failed.", "error");
   } finally {
